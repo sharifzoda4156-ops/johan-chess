@@ -1,7 +1,10 @@
 name: Coach real-model smoke
 on:
-  push:
-    branches: [test/coach-real-smoke]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/coach-real-smoke.yml'
+      - 'scripts/coach-real-smoke.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +17,7 @@ env:
   GGUF_NAME: ${{ vars.COACH_GGUF_NAME || 'Qwen3.5-9B-Q4_K_M.gguf' }}
 jobs:
   coach:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/coach-real-smoke')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
