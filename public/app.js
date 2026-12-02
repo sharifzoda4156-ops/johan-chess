@@ -382,7 +382,7 @@ function renderBoard(animateMoves=[]){
  if($('reviewPromotion'))$('reviewPromotion').hidden=!explorePromo.length;
  if($('reviewExplorePill'))$('reviewExplorePill').hidden=!explore;
  $('top').textContent=player(flipped?'w':'b');$('bottom').textContent=player(flipped?'b':'w');
- renderMaterial($('reviewTopMat'),rows,flipped?'w':'b');renderMaterial($('reviewBottomMat'),rows,flipped?'w':'b');
+ renderMaterial($('reviewTopMat'),rows,flipped?'w':'b');renderMaterial($('reviewBottomMat'),rows,flipped?'b':'w');
  $('moveNumber').textContent=explore?'Пробный вариант':cursor?label(cursor-1):moves.length?'Старт':'Позиция FEN';
  syncReviewStrip();
  renderEvalBar();
