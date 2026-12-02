@@ -1,0 +1,68 @@
+name: Coach real-model smoke
+on:
+  push:
+    branches: [test/coach-real-smoke]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coach-real-smoke-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Override with repository variables COACH_GGUF_URL / COACH_GGUF_NAME after publishing the fine-tuned weights.
+  GGUF_URL: ${{ vars.COACH_GGUF_URL || 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf' }}
+  GGUF_NAME: ${{ vars.COACH_GGUF_NAME || 'Qwen3.5-9B-Q4_K_M.gguf' }}
+jobs:
+  coach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - name: Restore GGUF cache
+        id: gguf
+        uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: gguf-${{ env.GGUF_NAME }}-${{ hashFiles('.github/workflows/coach-runner.yml') }}
+      - name: Download GGUF
+        if: steps.gguf.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          curl -fL --retry 5 --retry-delay 5 -o "models/$GGUF_NAME" "$GGUF_URL"
+      - name: Install llama.cpp (prebuilt CPU build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # /releases/latest can point to a non-build tag; take the newest release that ships the CPU ubuntu build.
+          url=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=10' --jq '[.[].assets[]|select(.name|test("bin-ubuntu-x64\\.tar\\.gz$"))][0].browser_download_url')
+          [ -n "$url" ] || { echo "llama.cpp asset not found"; exit 1; }
+          mkdir -p llama && curl -fL "$url" | tar -xz -C llama --strip-components=1
+          ls llama | head
+      - name: Start llama-server
+        run: |
+          llama/llama-server --version
+          uname -m
+          nohup llama/llama-server -m "models/$GGUF_NAME" --jinja --host 127.0.0.1 --port 8080 -c 8192 -t "$(nproc)" > llama.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf http://127.0.0.1:8080/health >/dev/null && exit 0
+            sleep 5
+          done
+          tail -50 llama.log; exit 1
+      - name: Exercise actual Qwen with real Stockfish and memory tools
+        env:
+          SMOKE_LLAMA_URL: http://127.0.0.1:8080
+        run: node scripts/coach-real-smoke.mjs
+      - name: Upload diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coach-real-smoke
+          path: |
+            out/smoke/
+            llama.log
+          retention-days: 1
+          if-no-files-found: ignore
