@@ -1,0 +1,113 @@
+name: Coach eval
+on:
+  workflow_dispatch:
+    inputs:
+      run_live_model:
+        description: 'Also evaluate the configured GGUF model live via llama-server on ARM64'
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'training/**'
+      - 'lib/coach-*.mjs'
+      - 'public/position-features.js'
+      - 'scripts/coach-eval.mjs'
+      - 'test/coach-eval-suite.json'
+      - '.github/workflows/coach-eval.yml'
+permissions:
+  contents: read
+env:
+  GGUF_URL: ${{ vars.COACH_GGUF_URL || 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf' }}
+  GGUF_NAME: ${{ vars.COACH_GGUF_NAME || 'Qwen3.5-9B-Q4_K_M.gguf' }}
+jobs:
+  offline-eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts
+      - name: Install Python verification deps
+        run: python3 -m pip install --quiet chess==1.11.2
+      - name: Check training Python syntax & unit tests
+        run: |
+          python3 -m py_compile training/*.py
+          python3 -m unittest discover -s training -v
+      - name: Run deterministic Coach eval benchmark (30 cases)
+        run: node scripts/coach-eval.mjs --out out/coach-eval-offline.json --depth 10
+      - name: Upload offline eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coach-eval-offline
+          path: out/coach-eval-offline.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  live-model-eval:
+    if: ${{ inputs.run_live_model == true }}
+    needs: offline-eval
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - name: Restore GGUF cache
+        id: gguf
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: gguf-v1-${{ env.GGUF_NAME }}
+      - name: Download GGUF
+        if: steps.gguf.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          curl -fL --retry 3 -o "models/${GGUF_NAME}" "${GGUF_URL}"
+      - name: Restore llama.cpp cache
+        id: llama
+        uses: actions/cache@v4
+        with:
+          path: llama
+          key: llama-v1-${{ runner.os }}-${{ runner.arch }}
+      - name: Install llama.cpp
+        if: steps.llama.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p llama
+          case "${{ runner.arch }}" in
+            ARM64) ASSET_REGEX='ubuntu-arm64\.tar\.gz$' ;;
+            X64)   ASSET_REGEX='ubuntu-x64\.tar\.gz$' ;;
+            *) echo "Unsupported arch: ${{ runner.arch }}"; exit 1 ;;
+          esac
+          URL=$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | node -e "const r=JSON.parse(require('fs').readFileSync(0,'utf8'));const rx=new RegExp(process.argv[1]);const a=(r.assets||[]).find(x=>rx.test(x.name)&&!x.name.includes('vulkan')&&!x.name.includes('cuda')&&!x.name.includes('rocm'));if(!a)process.exit(1);console.log(a.browser_download_url);" "$ASSET_REGEX")
+          curl -fL --retry 3 "$URL" | tar -xz -C llama
+      - name: Start llama-server
+        run: |
+          BIN=$(find llama -type f -name llama-server | head -n 1)
+          test -n "$BIN"
+          chmod +x "$BIN"
+          LD_LIBRARY_PATH="$(dirname "$BIN"):${LD_LIBRARY_PATH:-}" "$BIN" -m "models/${GGUF_NAME}" --host 127.0.0.1 --port 8080 -c 4096 -t "$(nproc)" --jinja > llama.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -fsS http://127.0.0.1:8080/health >/dev/null && exit 0
+            sleep 2
+          done
+          tail -n 60 llama.log || true
+          exit 1
+      - name: Run live GGUF Coach eval
+        run: node scripts/coach-eval.mjs --out out/coach-eval-live.json --depth 10 --live-llama http://127.0.0.1:8080
+      - name: Upload live eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coach-eval-live
+          path: out/coach-eval-live.json
+          retention-days: 7
+          if-no-files-found: ignore
