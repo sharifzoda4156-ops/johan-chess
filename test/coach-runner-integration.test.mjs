@@ -7,14 +7,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Chess} from 'chess.js';
 
-test('real Stockfish runner returns a legal stored PV through the tool protocol',{timeout:90000},async()=>{
+for(const mode of ['verified','degraded','unsafe-memory'])test('real Stockfish runner: '+mode,{timeout:90000},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'jc-coach-')),out=join(dir,'answer.json');
   const requests=[];
   const server=createServer(async(req,res)=>{
     let body='';for await(const chunk of req)body+=chunk;
     try{
       requests.push(JSON.parse(body));
-      const message=requests.length===1?{content:null,tool_calls:[{id:'sf1',type:'function',function:{name:'stockfish_move',arguments:'{"ply":0}'}},{id:'mem1',type:'function',function:{name:'memory_update',arguments:'{"action":"replace","summary":"Тренируем развитие фигур"}'}}]}:{content:'Проверенный вариант: [[pv:0]]'};
+      const message=requests.length===1?{content:null,tool_calls:[{id:'sf1',type:'function',function:{name:'stockfish_move',arguments:'{"ply":0}'}},{id:'mem1',type:'function',function:{name:'memory_update',arguments:JSON.stringify({action:'replace',summary:mode==='verified'?'Тренируем развитие фигур':'После 2. g4 следовало e4.'})}}]}:{content:mode==='degraded'?'Лучше Qh5, сыграно 1. e4.':'Проверенный вариант: [[pv:0]]'};
       res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({choices:[{message}]}));
     }catch{res.writeHead(500);res.end();}
   });
@@ -28,7 +28,7 @@ test('real Stockfish runner returns a legal stored PV through the tool protocol'
     const timer=setTimeout(()=>child.kill('SIGKILL'),75000);
     let code;try{code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});}finally{clearTimeout(timer);}
     assert.equal(code,0,logs);
-    assert.equal(requests.length,2);
+    assert.equal(requests.length,mode==='degraded'?3:2);
     assert.ok(requests[0].tools.some(t=>t.function.name==='stockfish_move'));
     assert.ok(requests[0].tools.some(t=>t.function.name==='memory_update'));
     assert.equal(JSON.parse(requests[1].messages.find(m=>m.tool_call_id==='mem1').content).ok,true);
@@ -42,9 +42,18 @@ test('real Stockfish runner returns a legal stored PV through the tool protocol'
     for(const san of data.pvSan)assert.ok(chess.move(san,{strict:true}));
     assert.equal(data.lineRef,'[[pv:0]]');
     const saved=JSON.parse(await readFile(out,'utf8'));
-    assert.deepEqual(saved.memoryUpdate,{action:'replace',summary:'Тренируем развитие фигур'});
+    if(mode==='verified')assert.deepEqual(saved.memoryUpdate,{action:'replace',summary:'Тренируем развитие фигур'});
+    else assert.equal(saved.memoryUpdate,undefined);
     const answer=saved.answer;
-    assert.ok(answer.startsWith('Проверенный вариант: 1. '+data.bestSan));
+    if(mode==='degraded'){
+      assert.equal(saved.degraded,true);
+      assert.ok(answer.includes('ДО этого хода'));
+      assert.ok(answer.includes('1. '+data.bestSan));
+      assert.ok(!answer.includes('Qh5')||data.pvSan.includes('Qh5'));
+    }else{
+      assert.equal(saved.degraded,undefined);
+      assert.ok(answer.startsWith('Проверенный вариант: 1. '+data.bestSan));
+    }
     assert.ok(!answer.includes('[[pv:'));
   }finally{
     if(child&&child.exitCode===null)child.kill('SIGKILL');

@@ -57,3 +57,36 @@ test('agent gets exactly one correction and never publishes invalid candidate on
   await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,request:async()=>{n++;return {choices:[{message:{content:'Qh5'}}]};}}),/Не удалось проверить/);
   assert.equal(n,2);
 });
+
+test('regression from real Qwen trace: two rejected answers fall back to exact pre-move PV',async()=>{
+ const f=fixture(undefined,['f3','e5','g4','Qh4#']),v=createAnswerVerifier(f);
+ const line=['e4','Nc6','Nc3','Nf6','Bc4','Nd4','b3','Nh5'];
+ const result=v.record('stockfish_move',{ok:true,data:{ply:2,fen:f.fens[2],pvSan:line,bestSan:'e4',depth:12}});
+ assert.equal(result.data.actualRef,'[[played:2]]');
+ const bad=[
+  'В партии вы допустили грубую ошибку на 2-м ходу. Лучший вариант был **[[pv:2]]**. Сначала **1. f3** ослабил защиту короля, а затем **2. g4** позволил сопернику быстро организовать атаку. После 2. g4 следовало **e4**, чтобы выиграть пешку и активизировать развитие, но вы сыграли на время и уступили.',
+  'В партии **1. f3** и **2. g4** вы допустили грубые ошибки, ослабив защиту короля. После **2. g4** лучшим ходом был **e4** (ссылка на вариант: [[pv:2]]).'
+ ];
+ let n=0;
+ const out=await runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request:async history=>{
+   if(n===1){
+     assert.ok(history.at(-1).content.includes('[[pv:2]]'));
+     assert.ok(!history.some(m=>m.content===bad[0]));
+   }
+   return {choices:[{message:{content:bad[n++]}}]};
+ }});
+ assert.equal(n,2);
+ assert.equal(out.degraded,true);
+ assert.match(out.answer,/Сыграно: 2\. g4\. Вариант Stockfish из позиции ДО этого хода \(глубина 12\): 2\. e4 Nc6 3\. Nc3 Nf6 4\. Bc4 Nd4 5\. b3 Nh5\./);
+ assert.ok(!out.answer.includes('на время'));
+ assert.ok(!out.answer.includes('[['));
+});
+test('fallback cannot manufacture evidence or bypass verification',async()=>{
+ const f=fixture(),v=createAnswerVerifier(f);
+ assert.equal(v.fallback(),null);
+ v.record('stockfish_move',{ok:true,data:{ply:0,fen:f.fens[1],pvSan:['d4'],bestSan:'d4'}});
+ assert.equal(v.fallback(),null);
+ const request=async()=>({choices:[{message:{content:'Qh5'}}]});
+ await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request}),/Не удалось проверить/);
+ await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:()=> '[[pv:999]]',request}),/Не удалось проверить/);
+});
