@@ -1,8 +1,10 @@
 // Resolve model references exclusively against the game snapshot sent with this request.
-export function resolveBoards(answer,game,Chess){
+export function resolveBoards(answer,game,Chess,extraAnalysis=[]){
  const parts=[];let at=0,count=0;
  const regex=/\[\[board:(\d{1,5})\]\]/g;
- const records=new Map((game?.analysis||[]).map(r=>[r.index,r]));
+ const records=new Map();
+ for(const r of Array.isArray(extraAnalysis)?extraAnalysis:[])if(r&&Number.isInteger(r.index))records.set(r.index,r);
+ for(const r of Array.isArray(game?.analysis)?game.analysis:[])if(r&&Number.isInteger(r.index))records.set(r.index,r);
  let positions=null;
  function getPositions(){
   if(positions)return positions;

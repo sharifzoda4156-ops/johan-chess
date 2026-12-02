@@ -57,3 +57,51 @@ test('agent gets exactly one correction and never publishes invalid candidate on
   await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,request:async()=>{n++;return {choices:[{message:{content:'Qh5'}}]};}}),/Не удалось проверить/);
   assert.equal(n,2);
 });
+test('rejects before/after contradiction for same ply and validates [[board:N]] bounds',()=>{
+  const f=fixture(undefined,['f3','e5','g4','Qh4#']),v=createAnswerVerifier(f);
+  const rec=v.record('stockfish_move',{ok:true,data:{ply:2,fen:f.fens[2],pvSan:['e4','Nc6'],bestSan:'e4',depth:12}});
+  assert.equal(rec.data.actualRef,'[[played:2]]');
+  assert.equal(rec.data.relation,'alternative_instead_of_played_move');
+  // Exact real Qwen bug: saying "После хода [[played:2]] лучшим вариантом был [[pv:2]]" must be rejected!
+  const bad=v.verify('После хода [[played:2]] лучшим вариантом был [[pv:2]].');
+  assert.equal(bad.ok,false);
+  assert.match(bad.error,/ВМЕСТО/);
+  // Valid wording: "вместо [[played:2]] лучше было [[pv:2]]" or referencing prior ply [[played:1]]
+  assert.equal(v.verify('Вместо [[played:2]] лучше было [[pv:2]].').ok,true);
+  assert.equal(v.verify('После [[played:1]] вместо [[played:2]] лучше было [[pv:2]].').ok,true);
+  // Board markers must be within game plies and capped at 3
+  assert.equal(v.verify('Ключевой момент [[board:2]].').ok,true);
+  assert.equal(v.verify('Ключевой момент [[board:99]].').ok,false);
+  assert.equal(v.verify('[[board:0]][[board:1]][[board:2]][[board:3]]').ok,false);
+  assert.equal(createAnswerVerifier({Chess}).verify('[[board:0]]').ok,false);
+});
+test('regression from real Qwen trace: two rejected answers fall back to exact pre-move PV',async()=>{
+  const f=fixture(undefined,['f3','e5','g4','Qh4#']),v=createAnswerVerifier(f);
+  const line=['e4','Nc6','Nc3','Nf6','Bc4','Nd4','b3','Nh5'];
+  v.record('stockfish_move',{ok:true,data:{ply:2,fen:f.fens[2],pvSan:line,bestSan:'e4',depth:12}});
+  const bad=[
+    'В партии вы допустили грубую ошибку на 2-м ходу. Сначала 1. f3, затем 2. g4.',
+    'После хода [[played:2]] лучшим вариантом был [[pv:2]].'
+  ];
+  let n=0;
+  const out=await runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request:async history=>{
+    if(n===1){
+      assert.ok(history.at(-1).content.includes('[[pv:2]]'));
+      assert.ok(!history.some(m=>m.content===bad[0]));
+    }
+    return {choices:[{message:{content:bad[n++]}}]};
+  }});
+  assert.equal(n,2);
+  assert.equal(out.degraded,true);
+  assert.match(out.answer,/Сыграно: 2\. g4\. Вариант Stockfish из позиции ДО этого хода \(глубина 12\): 2\. e4 Nc6 3\. Nc3 Nf6 4\. Bc4 Nd4 5\. b3 Nh5\./);
+  assert.ok(!out.answer.includes('[['));
+});
+test('fallback cannot manufacture evidence or bypass verification',async()=>{
+  const f=fixture(),v=createAnswerVerifier(f);
+  assert.equal(v.fallback(),null);
+  v.record('stockfish_move',{ok:true,data:{ply:0,fen:f.fens[1],pvSan:['d4'],bestSan:'d4'}});
+  assert.equal(v.fallback(),null);
+  const request=async()=>({choices:[{message:{content:'Qh5'}}]});
+  await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request}),/Не удалось проверить/);
+  await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:()=>'[[pv:999]]',request}),/Не удалось проверить/);
+});

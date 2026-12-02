@@ -21,3 +21,9 @@ test('at most three cards; plain text survives',()=>{
 test('historical board is explicitly distinct from the student move',()=>{
  const g={...make(),source:'historical',color:null};const b=resolveBoards('[[board:0]]',g,Chess)[0].board;assert.equal(b.historical,true);assert.equal(b.played.san,'e4');assert.equal(resolveBoards('[[board:0]]',make(),Chess)[0].board.historical,false);
 });
+test('runner-supplied board records resolve when local game.analysis is absent, and illegal moves are rejected',()=>{
+ const g={...make(),analysis:[]};
+ const b=resolveBoards('Разбор [[board:0]]',g,Chess,[{index:0,move:'e2e4',best:'d2d4',label:'ошибка'}])[1].board;
+ assert.equal(b.played.san,'e4');assert.equal(b.best.san,'d4');assert.equal(b.classification,'ошибка');
+ assert.equal(resolveBoards('[[board:0]]',g,Chess,[{index:0,move:'e2e5',best:'d2d4'}])[0].text,'[Позиция недоступна]');
+});

@@ -52,3 +52,13 @@ test('keep does not replace existing summary; missing proposal leaves compaction
  assert.equal(tx.finish(m).summaryPending,0);
  assert.equal(createMemoryUpdate(m,()=>true).finish(m).summaryPending,6);
 });
+test('memory tool rejects move notation at tool time without staging so model can retry cleanly',async()=>{
+ const {hasMoveNotation}=await import('../lib/coach-answer-verifier.mjs');
+ const t=createMemoryTool(true,{validateSummary:s=>!hasMoveNotation(s)});
+ const bad=t.execute(JSON.stringify({action:'replace',summary:'В партии 1. f3 e5 2. g4 Qh4# лучше было 2. e4.'}));
+ assert.equal(bad.ok,false);
+ assert.equal(t.proposal(),null);
+ const good=t.execute(JSON.stringify({action:'replace',summary:'Тренируем безопасность короля и быстрое развитие фигур в дебюте.'}));
+ assert.equal(good.ok,true);
+ assert.deepEqual(t.proposal(),{action:'replace',summary:'Тренируем безопасность короля и быстрое развитие фигур в дебюте.'});
+});

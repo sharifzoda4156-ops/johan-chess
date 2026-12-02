@@ -20,7 +20,7 @@ env:
   GGUF_NAME: ${{ vars.COACH_GGUF_NAME || 'Qwen3.5-9B-Q4_K_M.gguf' }}
 jobs:
   coach:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -38,19 +38,28 @@ jobs:
         uses: actions/cache@v4
         with:
           path: models
-          key: gguf-${{ env.GGUF_NAME }}-${{ hashFiles('.github/workflows/coach-runner.yml') }}
+          key: gguf-v1-${{ env.GGUF_NAME }}
       - name: Download GGUF
         if: steps.gguf.outputs.cache-hit != 'true'
         run: |
           mkdir -p models
           curl -fL --retry 5 --retry-delay 5 -o "models/$GGUF_NAME" "$GGUF_URL"
+      - name: Restore llama.cpp cache
+        id: llama_cache
+        uses: actions/cache@v4
+        with:
+          path: llama
+          key: llama-cpp-${{ runner.arch }}-v1-${{ hashFiles('.github/workflows/coach-runner.yml') }}
       - name: Install llama.cpp (prebuilt CPU build)
+        if: steps.llama_cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          arch=$(uname -m)
+          if [ "$arch" = "aarch64" ] || [ "$arch" = "arm64" ]; then suffix="arm64"; else suffix="x64"; fi
           # /releases/latest can point to a non-build tag; take the newest release that ships the CPU ubuntu build.
-          url=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=10' --jq '[.[].assets[]|select(.name|test("bin-ubuntu-x64\\.tar\\.gz$"))][0].browser_download_url')
-          [ -n "$url" ] || { echo "llama.cpp asset not found"; exit 1; }
+          url=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=10' --jq "[.[].assets[]|select(.name|test(\"bin-ubuntu-${suffix}\\\\.tar\\\\.gz$\"))][0].browser_download_url")
+          [ -n "$url" ] || { echo "llama.cpp asset not found for ${suffix}"; exit 1; }
           mkdir -p llama && curl -fL "$url" | tar -xz -C llama --strip-components=1
           ls llama | head
       - name: Detect completed game
@@ -65,13 +74,24 @@ jobs:
         continue-on-error: true
         with:
           python-version: '3.12'
+      - name: Restore Maia-3 cache
+        id: maia_cache
+        if: steps.maia-request.outputs.needed == 'true'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/coach-maia
+          key: maia3-${{ runner.arch }}-py312-${{ hashFiles('scripts/install-coach-maia.sh', 'scripts/coach-maia.py') }}
       - name: Install optional Maia-3 CPU engine
         if: steps.maia-request.outputs.needed == 'true'
         continue-on-error: true
         timeout-minutes: 6
         run: |
-          dir="$RUNNER_TEMP/coach-maia"
-          bash scripts/install-coach-maia.sh "$dir"
+          dir="$HOME/.cache/coach-maia"
+          if [ "${{ steps.maia_cache.outputs.cache-hit }}" != "true" ] || [ ! -x "$dir/venv/bin/python" ] || [ ! -f "$dir/maia3-5m.pt" ]; then
+            rm -rf "$dir"
+            bash scripts/install-coach-maia.sh "$dir"
+          fi
           echo "COACH_MAIA_PYTHON=$dir/venv/bin/python" >> "$GITHUB_ENV"
           echo "COACH_MAIA_CHECKPOINT=$dir/maia3-5m.pt" >> "$GITHUB_ENV"
           echo "OMP_NUM_THREADS=1" >> "$GITHUB_ENV"
