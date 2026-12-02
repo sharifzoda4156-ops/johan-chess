@@ -6,6 +6,7 @@ import {Chess} from './chess.js';
 import {Engine,formatEngineProgress} from './engine.js';
 import {enginePath} from './engine-path.js';
 import {LEVELS,DEFAULT_ADAPTIVE,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveLevel,parseUci} from './training-core.js';
+import {parseFenInput} from './share-core.js';
 const $=id=>document.getElementById(id);
 const STORAGE='jc-training-history-v1';
 function readHistory(){try{const data=JSON.parse(localStorage.getItem(STORAGE)||'[]');return Array.isArray(data)?data.filter(x=>x&&typeof x.pgn==='string'):[];}catch{return [];}}
@@ -136,7 +137,10 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
     const b=document.createElement('button');
     b.type='button';
     b.dataset.ply=String(i+1);
-    b.textContent=(i%2===0?Math.floor(i/2)+1+'. ':'')+s.sans[i];
+    const moveObj=s.frames[i+1]?.last;
+    const num=moveObj?.before?moveObj.before.split(' ')[5]:String(Math.floor(i/2)+1);
+    const prefix=moveObj?.color==='w'?num+'. ':i===0&&moveObj?.color==='b'?num+'... ':(!moveObj&&i%2===0?num+'. ':'');
+    b.textContent=prefix+s.sans[i];
     b.onclick=()=>jumpPly(i+1);
     frag.append(b);
    }
@@ -386,7 +390,8 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if(session&&!session.done){status('Дождись окончания текущей партии.');return false;}
   if(session&&session.done)exitGame('');
   if(!canStart()){status('Дождись окончания импорта или анализа.');return false;}
-  let game,fen=overrides.fen??$('playFen').value.trim();
+  let game,rawFen=overrides.fen??$('playFen').value.trim();
+  const fen=rawFen?(parseFenInput(rawFen)||rawFen):'';
   try{game=fen?new Chess(fen):new Chess();const end=terminal(game);if(end)throw Error('В этой позиции партия уже окончена.');}
   catch(e){status('Некорректная стартовая позиция: '+e.message);return false;}
   const user=getUser()||'Johan0456',choice=$('playLevel').value,adaptive=choice==='adaptive',levelIndex=adaptive?adaptiveIndex(user):LEVELS.indexOf(Number(choice));
@@ -428,7 +433,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   exitGame('');
   review(target.pgn,true,target.user);
  }
- $('playStart').onclick=()=>start();
+ $('playStart').onclick=()=>start({fen:''});
  if($('playBotStart'))$('playBotStart').onclick=()=>start();
  if($('playBack'))$('playBack').onclick=()=>{if(session)return;if(view==='bot'&&botReturnTo==='hub'){setView('hub');return;}goHome?.();};
  if($('playGameBackBtn'))$('playGameBackBtn').onclick=async()=>{
@@ -523,6 +528,6 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    return false;
   },
   interrupt:()=>{if(session)cancel('Тренировка остановлена: онлайн-партия');},
-  startReplay:(fen,color)=>{if((session&&!session.done)||!canStart())return; $('playFen').value=fen;return start({fen,color,replay:true});}
+  startReplay:(fen,color)=>{if((session&&!session.done)||!canStart())return;return start({fen,color,replay:true});}
  };
 }

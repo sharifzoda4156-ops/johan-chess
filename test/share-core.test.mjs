@@ -1,10 +1,20 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {Chess} from 'chess.js';import {sharedInput,validatedSharedPgn} from '../public/share-core.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {Chess} from 'chess.js';import {sharedInput,validatedSharedPgn,parseFenInput} from '../public/share-core.js';
 const pgn='[Event "Test"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0';
 test('shared URL normalization is restricted to public game IDs',()=>{
  assert.deepEqual(sharedInput('Look https://lichess.org/AbCd1234abcd/black#25'),{type:'lichess',gameId:'AbCd1234'});
  assert.deepEqual(sharedInput('https://www.chess.com/analysis/game/live/1234?tab=review'),{type:'chesscom',kind:'live',gameId:'1234'});
  for(const u of ['https://lichess.org.evil.com/AbCd1234','https://lichess.org@evil.com/AbCd1234','http://lichess.org/AbCd1234','https://chess.com/game/live/abc','https://lichess.org/study/AbCd1234'])assert.throws(()=>sharedInput(u));
  assert.equal(sharedInput('[Site "https://lichess.org/AbCd1234"]\n'+pgn).type,'pgn');
+});
+test('FEN positions (6-field, 4-field, FEN: prefix) are recognized cleanly by parseFenInput and sharedInput',()=>{
+ const fen6='r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
+ assert.equal(parseFenInput(fen6),fen6);
+ assert.deepEqual(sharedInput('FEN: '+fen6),{type:'fen',text:fen6});
+ const fen4='8/8/8/8/8/5k2/4p3/4K3 w - -';
+ assert.equal(parseFenInput(fen4),fen4+' 0 1');
+ assert.deepEqual(sharedInput(fen4),{type:'fen',text:fen4+' 0 1'});
+ assert.equal(parseFenInput('not a fen'),null);
+ assert.equal(parseFenInput('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1'),null);
 });
 test('only finished legal standard PGNs, mixed files skip invalid games',()=>{
  assert.equal(validatedSharedPgn(pgn,Chess).count,1);

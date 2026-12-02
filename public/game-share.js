@@ -11,14 +11,14 @@ export function initGameShare({Chess,canUse,open,user,exportPgn,notice}){
  $('sharePgnFile').hidden=!native;$('sharePgnText').hidden=!native;
  const hint=$('importHint');
  if(hint)hint.textContent=native
-  ?'В Chess.com или Lichess выбери «Поделиться» → Johan Chess, или вставь PGN / ссылку ниже. Для ссылки Chess.com нужен ник участника в поле выше.'
-  :'Вставь PGN (одну или несколько партий), ссылку на партию Lichess / Chess.com или загрузи файл .pgn. Для ссылки Chess.com нужен ник участника в поле выше.';
+  ?'В Chess.com или Lichess выбери «Поделиться» → Johan Chess, или вставь PGN / FEN / ссылку ниже. Для ссылки Chess.com нужен ник участника в поле выше.'
+  :'Вставь PGN (одну или несколько партий), позицию FEN, ссылку на партию Lichess / Chess.com или загрузи файл .pgn. Для ссылки Chess.com нужен ник участника в поле выше.';
 
  async function importValue(raw,strictPgn=false){
   const input=sharedInput(raw);
-  if(input.type==='pgn'&&!strictPgn){
+  if((input.type==='pgn'||input.type==='fen')&&!strictPgn){
    if(!canUse())throw Error('Заверши текущую работу перед импортом');
-   if(!open(input.text))throw Error('Не удалось открыть PGN');
+   if(!open(input.text))throw Error(input.type==='fen'?'Не удалось открыть позицию FEN':'Не удалось открыть PGN');
    return;
   }
   let text=input.text;
