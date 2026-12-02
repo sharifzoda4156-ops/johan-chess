@@ -94,8 +94,6 @@ jobs:
           fi
           echo "COACH_MAIA_PYTHON=$dir/venv/bin/python" >> "$GITHUB_ENV"
           echo "COACH_MAIA_CHECKPOINT=$dir/maia3-5m.pt" >> "$GITHUB_ENV"
-          echo "OMP_NUM_THREADS=1" >> "$GITHUB_ENV"
-          echo "MKL_NUM_THREADS=1" >> "$GITHUB_ENV"
       - name: Start llama-server
         run: |
           nohup llama/llama-server -m "models/$GGUF_NAME" --jinja --host 127.0.0.1 --port 8080 -c 8192 -t "$(nproc)" > llama.log 2>&1 &
@@ -110,6 +108,9 @@ jobs:
           COACH_REQUEST_ID: ${{ inputs.request_id }}
           COACH_OUT: out/answer.json
         run: node scripts/coach-runner.mjs
+      - name: Diagnostics on failure
+        if: failure()
+        run: tail -50 llama.log || true
       - name: Upload answer
         if: always()
         uses: actions/upload-artifact@v4

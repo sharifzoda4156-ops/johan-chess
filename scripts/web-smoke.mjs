@@ -116,6 +116,13 @@ try{
    await page.locator('#reviewKeyMove').click();
    await page.waitForFunction(()=>document.querySelectorAll('#board .square-badge').length===1);
    assert.ok((await page.locator('#reviewEvalText').textContent()).length>0,'Eval Bar populated after analysis');
+   // FEN position load + Stockfish MultiPV-3 analysis
+   await page.evaluate(()=>{const d=document.getElementById('importSource');if(d)d.open=true;});
+   await page.locator('#pgn').fill('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3');
+   await page.locator('#load').click();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Позиция FEN загружена'));
+   await page.locator('#reviewAnalyze').click();
+   await page.waitForFunction(()=>!document.getElementById('reviewAnalyze')?.classList.contains('running')&&document.querySelectorAll('#summary .fen-line-btn').length>=1,{},{timeout:60000});
   }
   if(viewport.width<900)await page.locator('#reviewCloseBoard').click();
 

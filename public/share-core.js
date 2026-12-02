@@ -1,8 +1,22 @@
 import {normalizePgn,splitPgn} from './pgn.js';
+
+const FEN_BOARD=/^(?:[pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8}$/;
+export function parseFenInput(raw){
+ const cleaned=normalizePgn(raw).replace(/^fen\s*:\s*/i,'').trim();
+ if(!cleaned||cleaned.includes('\n')||cleaned.length>128)return null;
+ const parts=cleaned.split(/\s+/);
+ if(parts.length!==4&&parts.length!==6)return null;
+ if(!FEN_BOARD.test(parts[0])||!/^[wb]$/.test(parts[1])||!/^(?:-|[KQkq]{1,4})$/.test(parts[2])||!/^(?:-|[a-h][36])$/.test(parts[3]))return null;
+ if(parts.length===6&&(!/^\d{1,3}$/.test(parts[4])||!/^[1-9]\d{0,3}$/.test(parts[5])))return null;
+ return parts.length===4?`${parts.join(' ')} 0 1`:parts.join(' ');
+}
+
 export function sharedInput(raw){
  const text=normalizePgn(raw);if(!text||text.length>1024*1024)throw Error('Пустые или слишком большие данные');
  // Prefer PGN: do not mistake a URL in a Site/Link header for a shared link.
  if(/^\s*\[[A-Za-z0-9_]+\s+"/m.test(text)||/^\s*1\.(?:\.\.)?\s*\S/m.test(text))return {type:'pgn',text};
+ const fen=parseFenInput(text);
+ if(fen)return {type:'fen',text:fen};
  const urls=text.match(/https?:\/\/[^\s<>"]+/g)||[];
  for(const link of urls){
   let u;try{u=new URL(link.replace(/[),.;!]+$/,''));}catch{continue;}
@@ -17,7 +31,7 @@ export function sharedInput(raw){
    if(m)return {type:'chesscom',kind:m[1],gameId:m[2]};
   }
  }
- throw Error('Поделись PGN или ссылкой на завершённую партию Chess.com / Lichess');
+ throw Error('Вставь PGN, позицию FEN или ссылку на завершённую партию Chess.com / Lichess');
 }
 export function validatedSharedPgn(text,Chess){
  const normalized=normalizePgn(text);if(normalized.length>1024*1024)throw Error('PGN больше 1 МБ');

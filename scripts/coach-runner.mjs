@@ -70,9 +70,22 @@ function referencedBoards(answer,rows,ucis,searchLines){
 }
 
 async function request(messages,tools){
-  const r=await fetch(llama+'/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages,...(tools?{tools,tool_choice:'auto'}:{}),temperature:0.6,max_tokens:900,chat_template_kwargs:{enable_thinking:false}})});
-  if(!r.ok)throw Error('llama-server '+r.status+': '+(await r.text()).slice(0,200));
-  return r.json();
+  const payload=JSON.stringify({messages,...(tools?{tools,tool_choice:'auto'}:{}),temperature:0.6,max_tokens:900,chat_template_kwargs:{enable_thinking:false}});
+  const url=new URL('/v1/chat/completions',llama);
+  const mod=url.protocol==='https:'?await import('node:https'):await import('node:http');
+  return new Promise((resolve,reject)=>{
+    const req=mod.request(url,{method:'POST',headers:{'content-type':'application/json','content-length':Buffer.byteLength(payload)},timeout:600000},res=>{
+      let body='';res.setEncoding('utf8');
+      res.on('data',c=>{body+=c;});
+      res.on('end',()=>{
+        if(res.statusCode<200||res.statusCode>=300)return reject(Error('llama-server '+res.statusCode+': '+body.slice(0,200)));
+        try{resolve(JSON.parse(body));}catch(e){reject(Error('Invalid JSON from llama-server: '+e.message));}
+      });
+    });
+    req.on('timeout',()=>{req.destroy(Error('llama-server timeout'));});
+    req.on('error',reject);
+    req.end(payload);
+  });
 }
 
 try{
