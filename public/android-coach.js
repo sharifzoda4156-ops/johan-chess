@@ -3,13 +3,21 @@ import {memoryKey,loadMemory,saveMemory,normalizeMemory,shouldCompact,coachHisto
 import {getPuzzleTraining} from './puzzles.js';
 import {snapshotBoards,renderCoachContent} from './coach-board.js';
 import {confirmDialog} from './dialog.js';
-import {askCoach,getToken,setToken,tokenOk,coachAccountKey} from './coach-client.js';
+import {askCoach,getToken,setToken,tokenOk,resolveCoachAccount} from './coach-client.js';
 import {normalizeCoachStats} from './coach-training-stats.js';
 const $=id=>document.getElementById(id);
 const CONSENT_KEY='jc-coach-public-consent-v2:',MODEL='qwen3.5-9b';
 let active=false,connected=false,pendingQuestion='', history=[], contextProvider=null,toolOptions=null,account='',scopeKey=null,visibleMessages=20,memory=normalizeMemory(null,Chess);
 const consentGiven=id=>{try{return !!id&&localStorage.getItem(CONSENT_KEY+id)==='1';}catch{return false;}};
 const setConsent=v=>{if(!account)return false;try{v?localStorage.setItem(CONSENT_KEY+account,'1'):localStorage.removeItem(CONSENT_KEY+account);return true;}catch{return false;}};
+function migrateLegacyAccount(legacyKey,stableKey,user){
+ if(!legacyKey||!stableKey||legacyKey===stableKey)return;
+ try{
+  if(!consentGiven(stableKey)&&consentGiven(legacyKey))localStorage.setItem(CONSENT_KEY+stableKey,'1');
+  const from=memoryKey(legacyKey,user),to=memoryKey(stableKey,user);
+  if(from&&to&&!localStorage.getItem(to)&&localStorage.getItem(from))localStorage.setItem(to,localStorage.getItem(from));
+ }catch{}
+}
 function say(text){$('aiStatus').textContent=text;}
 function sayAccount(text){$('aiAccountStatus').textContent=text;}
 function ready(){return active&&!!scopeKey&&$('aiModel').options.length>0;}
@@ -62,7 +70,13 @@ function syncStatus(s){
   $('aiModel').disabled=true;$('aiAsk').disabled=!active;
   sayAccount(active?'Тренер подключён.':connected?'Токен сохранён. Разреши отправку данных в GitHub Actions.':'Токен не добавлен.');syncChat();
 }
-async function refresh(){const t=getToken();let id='';try{id=await coachAccountKey(t);}catch(e){syncStatus({connected:false,sharing:false,account:''});throw e;}syncStatus({connected:!!id,sharing:consentGiven(id),account:id});}
+async function refresh(){
+  const t=getToken();
+  let resolved={account:'',legacyKey:''};
+  try{resolved=await resolveCoachAccount(t);}catch(e){syncStatus({connected:false,sharing:false,account:''});throw e;}
+  migrateLegacyAccount(resolved.legacyKey,resolved.account,contextProvider?.().user);
+  syncStatus({connected:!!resolved.account,sharing:consentGiven(resolved.account),account:resolved.account});
+}
 let busy=false;
 export const coachBusy=()=>busy;
 async function action(fn,settings=false){
@@ -75,7 +89,7 @@ async function action(fn,settings=false){
 export function initCoach(provider,options){
   contextProvider=provider;toolOptions=options;
   $('coachUnavailable').hidden=true;$('aiPanel').hidden=false;$('aiCancelLogin').hidden=true;
-  $('aiLogin').onclick=()=>action(async()=>{const t=$('aiToken').value.trim();if(!tokenOk(t))throw Error('Неверный формат токена (github_pat_… или ghp_…).');if(!setToken(t))throw Error('Не удалось сохранить токен.');$('aiToken').value='';await refresh();},true);
+  $('aiLogin').onclick=()=>action(async()=>{const t=$('aiToken').value.trim();if(!tokenOk(t))throw Error('Неверный формат токена (github_pat_… или ghp_…).');const prev=getToken();if(!setToken(t))throw Error('Не удалось сохранить токен.');try{await refresh();$('aiToken').value='';}catch(e){setToken(prev);await refresh().catch(()=>{});throw e;}},true);
   $('aiConsent').onclick=()=>action(async()=>{
    if(!await confirmDialog({title:'Публичный GitHub Actions',message:'Вопросы, переданные данные и ответы могут быть доступны всем в публичных запусках GitHub. Не отправляй личные или конфиденциальные данные. Локальное удаление диалога не удаляет записи GitHub.',confirmText:'Понимаю, разрешить'}))return;
    if(!setConsent(true))throw Error('Не удалось сохранить разрешение');await refresh();
@@ -111,10 +125,10 @@ export function initCoach(provider,options){
    if(toolOptions?.onlineLocked?.())throw Error('Ответ отменён: онлайн-партия');
    const answer=typeof result.answer==='string'?result.answer.trim():'';if(!answer)throw Error('Пустой ответ');
    if(getToken()!==requestToken)throw Error('Ответ отменён: токен изменился');
-   const pair=[{role:'user',content:question},{role:'assistant',content:answer,parts:snapshotBoards(answer,g)}];
+   const pair=[{role:'user',content:question},{role:'assistant',content:answer,parts:snapshotBoards(answer,g,result.boards)}];
   if(requestKey!==memoryKey(account,contextProvider().user)){const saved=loadMemory(localStorage,requestKey,Chess);const stored=saveMemory(localStorage,requestKey,{...saved,history:[...saved.history,...pair]},Chess);switchMemory();say(stored.saved?'Ответ сохранён в предыдущем профиле.':'Не удалось сохранить ответ предыдущего профиля.');return;}
-  if(compact&&memoryAllowed&&result.memoryUpdate)memoryUpdate.execute(result.memoryUpdate);
-  memory=memoryUpdate.finish(memory);pendingQuestion='';history.push(...pair);const saved=persist();$('aiSummary').value=memory.summary;$('aiQuestion').value='';showHistory();say(saved?'Ответ получен.':'Ответ получен, но сохранение не удалось.');
+  if(compact&&memoryAllowed&&!result.degraded&&result.memoryUpdate)memoryUpdate.execute(result.memoryUpdate);
+  memory=memoryUpdate.finish(memory);pendingQuestion='';history.push(...pair);const saved=persist();$('aiSummary').value=memory.summary;$('aiQuestion').value='';showHistory();say(!saved?'Ответ получен, но сохранение не удалось.':result.degraded?'Ответ получен в безопасном режиме (только проверенные данные Stockfish).':'Ответ получен.');
  });
  for(const [id,k] of [['aiSummary','summary'],['aiNotes','notes'],['aiGoal','goal'],['aiFocus','focus'],['aiMinutes','minutes'],['aiPlan','plan']])$(id).onchange=()=>{if(!scopeKey||busy)return;memory[k]=k==='minutes'?Number($(id).value):$(id).value;persist();};
  document.addEventListener('jc-screen',e=>{if(['coach','account'].includes(e.detail)&&!busy){switchMemory();syncChat();}});

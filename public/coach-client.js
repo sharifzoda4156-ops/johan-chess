@@ -5,14 +5,41 @@ export const COACH_REPO='sharifzoda4156-ops/johan-chess';
 export const COACH_WORKFLOW='coach-runner.yml';
 export const COACH_REF='main';
 const TOKEN_KEY='jc-coach-pat';
+const ACCOUNT_MAP_PREFIX='jc-coach-acct-map:';
 export const ANSWER_PREFIX='coach-answer:';
 export const tokenOk=t=>typeof t==='string'&&/^(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})$/.test(t.trim());
-// Local token-scoped identity, never send this fingerprint to the runner.
+async function sha256Hex(text,subtle){
+  if(!subtle)throw Error('Для локальной памяти требуется защищённый контекст HTTPS');
+  const bytes=await subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+// Local token-scoped fingerprint, never sent to the runner.
 export async function coachAccountKey(token,subtle=globalThis.crypto?.subtle){
   if(!tokenOk(token))return '';
-  if(!subtle)throw Error('Для локальной памяти требуется защищённый контекст HTTPS');
-  const bytes=await subtle.digest('SHA-256',new TextEncoder().encode('johan-chess:github-pat:'+token.trim()));
-  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  return sha256Hex('johan-chess:github-pat:'+token.trim(),subtle);
+}
+// Stable account key surviving GitHub PAT rotation via numeric GitHub user ID,
+// with offline cache and graceful fallback when /user is unavailable.
+export async function resolveCoachAccount(token,{fetcher=globalThis.fetch?.bind(globalThis),subtle=globalThis.crypto?.subtle,storage=globalThis.localStorage}={}){
+  const legacyKey=await coachAccountKey(token,subtle);
+  if(!legacyKey)return {account:'',legacyKey:''};
+  const mapKey=ACCOUNT_MAP_PREFIX+legacyKey;
+  const readCached=()=>{try{const v=storage?.getItem(mapKey)||'';return /^[a-f0-9]{64}$/.test(v)?v:'';}catch{return '';}};
+  if(typeof fetcher!=='function')return {account:readCached()||legacyKey,legacyKey};
+  try{
+    const r=await fetcher('https://api.github.com/user',{headers:{accept:'application/vnd.github+json','x-github-api-version':'2022-11-28',authorization:'Bearer '+token.trim()}});
+    if(r.status===401)throw Error('GitHub отклонил токен (проверь срок действия).');
+    if(r.status===403)return {account:readCached()||legacyKey,legacyKey};
+    if(!r.ok)return {account:readCached()||legacyKey,legacyKey};
+    const data=await r.json();
+    if(!Number.isSafeInteger(data?.id)||data.id<=0)return {account:readCached()||legacyKey,legacyKey};
+    const account=await sha256Hex('github-user:'+data.id,subtle);
+    try{storage?.setItem(mapKey,account);}catch{}
+    return {account,legacyKey};
+  }catch(e){
+    if(e?.message?.includes('отклонил токен'))throw e;
+    return {account:readCached()||legacyKey,legacyKey};
+  }
 }
 export function getToken(storage=globalThis.localStorage){try{return storage.getItem(TOKEN_KEY)||'';}catch{return '';}}
 export function setToken(t,storage=globalThis.localStorage){try{t?storage.setItem(TOKEN_KEY,t.trim()):storage.removeItem(TOKEN_KEY);return true;}catch{return false;}}
@@ -37,6 +64,7 @@ export async function askCoach(payload,{token,fetcher=globalThis.fetch.bind(glob
     return r.status===204?null:r.json();
   };
   const check=()=>{if(isCancelled())throw Error('Запрос отменён.');};
+  check();
   onStatus('Отправляю запрос тренеру…');
   await api('/actions/workflows/'+COACH_WORKFLOW+'/dispatches',{method:'POST',body:JSON.stringify({ref,inputs:{request_id:id,payload_b64:encodePayload(payload)}})});
   let run=null;const t0=Date.now();
@@ -60,7 +88,13 @@ export async function askCoach(payload,{token,fetcher=globalThis.fetch.bind(glob
     const notes=await api('/check-runs/'+job.id+'/annotations?per_page=50');
     for(const n of notes||[]){
       let a=null;try{a=decodeAnswer(n.message);}catch{}
-      if(a&&a.request_id===id){if(!a.ok)throw Error(a.error||'Ошибка раннера');check();return {answer:a.answer,usage:a.usage||null,runUrl:run.html_url,memoryUpdate:payload.memoryUpdate===true&&run.conclusion==='success'?normalizeMemoryUpdate(a.memoryUpdate):null};}
+      if(a&&a.request_id===id){
+        if(!a.ok)throw Error(a.error||'Ошибка раннера');
+        check();
+        const degraded=a.degraded===true;
+        const boards=Array.isArray(a.boards)?a.boards.slice(0,3):[];
+        return {answer:a.answer,usage:a.usage||null,runUrl:run.html_url,degraded,boards,memoryUpdate:!degraded&&payload.memoryUpdate===true&&run.conclusion==='success'?normalizeMemoryUpdate(a.memoryUpdate):null};
+      }
     }
   }
   throw Error(run.conclusion==='success'?'Ответ не найден в результатах запуска.':'Запуск завершился с ошибкой ('+run.conclusion+').');

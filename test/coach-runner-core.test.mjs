@@ -44,3 +44,13 @@ test('runner includes bounded facts only for selected critical moments, before a
   assert.ok(!buildMessages(payload,rows)[0].content.includes('Факты позиции:'));
   assert.deepEqual(criticalPositionFacts([],fens,'w',Chess),[]);
 });
+
+test('custom startFen with black to move preserves move numbers in classify and buildMessages',()=>{
+  const fen='7k/8/8/8/8/8/p7/7K b - - 0 42';
+  const rows=classify([500,-500,500],['a1=Q+','Kh2'],'b',42);
+  assert.equal(rows[0].color,'b');assert.equal(rows[0].moveNo,42);
+  assert.equal(rows[1].color,'w');assert.equal(rows[1].moveNo,43);
+  const p=decodePayload(enc({question:'Разбери',game:{white:'A',black:'B',startFen:fen,moves:['a1=Q+','Kh2'],result:'0-1',color:'b'}}));
+  const sys=buildMessages(p,rows)[0].content;
+  assert.ok(sys.includes('Ходы: 42... a1=Q+ 43. Kh2'),sys);
+});

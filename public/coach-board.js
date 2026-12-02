@@ -1,7 +1,7 @@
 import {Chess} from './chess.js';
 import {renderBoardView} from './board-view.js';
 import {resolveBoards} from './coach-board-core.js';
-export const snapshotBoards=(answer,game)=>resolveBoards(answer,game,Chess);
+export const snapshotBoards=(answer,game,extraAnalysis=[])=>resolveBoards(answer,game,Chess,extraAnalysis);
 const NS='http://www.w3.org/2000/svg';
 function elem(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function point(sq,flip){const f='abcdefgh'.indexOf(sq[0]),r=8-Number(sq[1]);return [flip?7.5-f:f+.5,flip?7.5-r:r+.5];}
