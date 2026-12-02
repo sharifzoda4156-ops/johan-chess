@@ -1,7 +1,7 @@
 /* Onyx & Emerald screen components, puzzles, profile, online, coach, and fixed game shells. */
 :root{
- --app-bg:#0b0e14;--chrome:#0f141d;--surface:#151c28;--surface-raised:#1d2636;--surface-inset:#0e131b;
- --ink:#f8fafc;--on-accent:#052e16;--success:#34d399;--danger:#f87171;--muted:#94a3b8;--accent:#22c55e;--gold:#f59e0b;--line:#263244;
+ --app-bg:#0c0f14;--chrome:#11161f;--surface:#161c26;--surface-raised:#1e2736;--surface-inset:#10151d;
+ --ink:#f5f7fb;--on-accent:#042411;--success:#34d399;--danger:#f87171;--muted:#93a3b8;--accent:#22c55e;--gold:#e5a93c;
 }
 
 /* Puzzles: Journey, Daily, Classic & Focused Solving */
@@ -144,11 +144,13 @@
 .profile-screen{max-width:720px;margin-inline:auto}
 .profile-hero{overflow:hidden;position:relative}
 .profile-cover{
- display:grid;grid-template-columns:repeat(5,1fr);height:66px;overflow:hidden;
- margin:-16px -16px 14px;background:var(--surface-inset);color:var(--accent);opacity:.65;
+ display:grid;grid-template-columns:repeat(5,1fr);height:62px;overflow:hidden;
+ margin:-16px -16px 14px;
+ background:linear-gradient(135deg,rgba(34,197,94,.08),rgba(229,169,60,.05) 60%,var(--surface-inset));
+ border-bottom:1px solid var(--line);color:var(--accent);opacity:.72;
 }
-.profile-cover span{display:grid;place-items:center;font-size:34px;line-height:1;background:rgba(34,197,94,.06)}
-.profile-cover span:nth-child(even){background:rgba(245,158,11,.06);color:var(--gold)}
+.profile-cover span{display:grid;place-items:center;font-size:28px;line-height:1}
+.profile-cover span:nth-child(even){color:var(--gold-soft);opacity:.75}
 .profile-heading{display:flex;align-items:center;gap:14px;margin:0 0 12px}
 .profile-heading>div{min-width:0;overflow-wrap:anywhere}
 .profile-heading h2{font-size:23px;margin:0 0 3px;line-height:1.18}
@@ -289,33 +291,34 @@
 .account-panel #aiAccountStatus{overflow-wrap:anywhere}
 .study-fields{display:grid;gap:10px;margin:12px 0}
 .study-fields input,.study-fields textarea,.study-fields select{width:100%}
-.coach-chat{padding:14px;min-height:340px}
+.coach-chat{padding:16px;min-height:340px}
 .coach-chat-head{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .coach-chat-head>div{flex:1;min-width:0}
-.coach-chat-head h2{font-size:19px;margin:0 0 2px}
-.coach-gear{min-width:44px;padding:6px;font-size:20px;background:transparent;border:0}
-.coach-empty{padding:24px 4px;text-align:center}
+.coach-chat-head h2{font-size:18.5px;margin:0 0 2px}
+.coach-gear{min-width:44px;padding:6px;font-size:19px;background:transparent;border:0;color:var(--muted)}
+.coach-gear:hover:not(:disabled){color:var(--ink);background:rgba(255,255,255,.05);border:0}
+.coach-empty{padding:26px 8px;text-align:center}
 .coach-empty h3{font-size:17px;margin:0 0 6px}
-.coach-empty p{margin:6px 0 14px}
+.coach-empty p{margin:6px 0 16px}
 #aiHistory{display:flex;flex-direction:column;gap:10px;margin:12px 0;max-height:min(52dvh,520px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #aiHistory:empty{display:none}
-.ai-message{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-inset);border:1px solid var(--line);border-radius:12px;margin:0;padding:11px 12px;font-size:14px;line-height:1.55}
-.ai-message.user{align-self:flex-end;max-width:88%;background:var(--surface-raised)}
-.ai-message.assistant{align-self:stretch}
-.ai-message b{display:block;color:var(--accent);margin-bottom:4px}
+.ai-message{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-inset);border:1px solid var(--line);border-radius:14px;margin:0;padding:12px 14px;font-size:14px;line-height:1.58}
+.ai-message.user{align-self:flex-end;max-width:86%;background:rgba(34,197,94,.11);border-color:rgba(34,197,94,.26);border-bottom-right-radius:5px}
+.ai-message.assistant{align-self:stretch;border-bottom-left-radius:5px}
+.ai-message b{display:block;color:var(--accent);font-size:12px;letter-spacing:.03em;text-transform:uppercase;margin-bottom:4px}
 .ai-message .chat-text{white-space:pre-wrap;overflow-wrap:anywhere}
-.coach-quick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
-.coach-quick button{font-size:12px;min-height:38px;padding:7px 10px}
-.chat-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 0 0;border-top:1px solid var(--line)}
-#aiQuestion{flex:1;min-width:0;width:100%;margin:0;resize:none;font-size:15px;min-height:56px}
-#aiAsk{width:46px;height:46px;min-height:46px;padding:0;font-size:22px;flex:none;border-radius:12px}
+.coach-quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.coach-quick button{font-size:12px;min-height:36px;padding:6px 12px;border-radius:99px;background:var(--surface-inset);border-color:var(--line)}
+.chat-composer{display:flex;align-items:flex-end;gap:8px;padding:12px 0 0;border-top:1px solid var(--line)}
+#aiQuestion{flex:1;min-width:0;width:100%;margin:0;resize:none;font-size:14.5px;min-height:50px;border-radius:12px}
+#aiAsk{width:46px;height:46px;min-height:46px;padding:0;font-size:20px;flex:none;border-radius:12px}
 #aiStatus:empty,#aiCacheStatus:empty{display:none}
-.mini-position{margin:10px 0;background:var(--surface);border:1px solid var(--line);padding:10px;border-radius:12px;max-width:360px;white-space:normal}
+.mini-position{margin:10px 0;background:var(--surface);border:1px solid var(--line);padding:11px;border-radius:13px;max-width:360px;white-space:normal}
 .mini-position h3{font-size:14px;margin:0 0 8px}
 .mini-arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 .mini-position .mini-controls{display:flex;gap:5px;margin-top:8px}
-.mini-controls button{flex:1;font-size:11px;padding:6px;min-height:40px}
-.mini-controls button[aria-pressed=true]{background:rgba(34,197,94,.16);border-color:var(--accent);color:var(--accent)}
+.mini-controls button{flex:1;font-size:11px;padding:6px;min-height:38px}
+.mini-controls button[aria-pressed=true]{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.42);color:var(--accent)}
 .mini-info{font-size:12px;color:#cbd5e1;margin-top:7px}
 
 /* Piece motion overlay */
