@@ -1,0 +1,37 @@
+name: Maia-3 real-model smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/coach-maia.mjs'
+      - 'scripts/coach-maia.py'
+      - 'scripts/install-coach-maia.sh'
+      - 'scripts/coach-maia-smoke.mjs'
+      - '.github/workflows/coach-maia-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts
+      - name: Install pinned Maia-3 engine
+        run: |
+          dir="$RUNNER_TEMP/coach-maia"
+          bash scripts/install-coach-maia.sh "$dir"
+          echo "COACH_MAIA_PYTHON=$dir/venv/bin/python" >> "$GITHUB_ENV"
+          echo "COACH_MAIA_CHECKPOINT=$dir/maia3-5m.pt" >> "$GITHUB_ENV"
+      - name: Verify real CPU inference at two rating scenarios
+        env:
+          OMP_NUM_THREADS: 1
+          MKL_NUM_THREADS: 1
+        run: node scripts/coach-maia-smoke.mjs
