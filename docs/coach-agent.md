@@ -27,5 +27,8 @@
 - Лимиты: контекст до ~60 КБ, партия до 160 полуходов, ответ до 8000 символов, до 6 вызовов инструментов и до 3 мини-досок `[[board:N]]`.
 - Тренер недоступен во время онлайн-партии (честная игра).
 
-## Проверка
-`npm test` (юнит- и интеграционные тесты клиента, верификатора, инструментов и раннера с реальным Stockfish). Сквозной запуск: `gh workflow run coach-runner.yml -f request_id=test0001 -f payload_b64=$(echo '{"question":"Привет"}' | base64 -w0)`, ответ — в аннотации задачи.
+## Проверка и бенчмарк качества
+- `npm test` — юнит- и интеграционные тесты клиента, верификатора, инструментов и раннера с реальным Stockfish.
+- `node scripts/coach-eval.mjs --depth 10` — детерминированный экзамен качества на 30 сценариях (`test/coach-eval-suite.json`: поиск зевков, легальность Stockfish PV, факты позиции, верификатор, память и Fair Play). Автоматически запускается в [.github/workflows/coach-eval.yml](../.github/workflows/coach-eval.yml) (включая опциональный живой прогон GGUF на `ubuntu-24.04-arm` через `run_live_model: true`).
+- Пайплайн дообучения открытой модели (Gutenberg Public Domain + Lichess Studies + `Unsloth` QLoRA SFT + GRPO + экспорт `GGUF`): [training/README.md](../training/README.md).
+- Сквозной запуск: `gh workflow run coach-runner.yml -f request_id=test0001 -f payload_b64=$(echo '{"question":"Привет"}' | base64 -w0)`, ответ — в аннотации задачи.

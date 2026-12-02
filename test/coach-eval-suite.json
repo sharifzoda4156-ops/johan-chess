@@ -1,0 +1,225 @@
+{
+  "version": "1.0",
+  "description": "Deterministic offline benchmark suite (30 cases) for Johan Chess AI Coach verification, Stockfish PV legality, blunder detection, board facts, and Fair Play/memory safety.",
+  "blunder_detection": [
+    {
+      "id": "fools_mate",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "result": "0-1",
+      "color": "w",
+      "expectedBlunderPly": 2,
+      "minLossCp": 200
+    },
+    {
+      "id": "scholars_mate_nf6_blunder",
+      "moves": ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 5,
+      "minLossCp": 200
+    },
+    {
+      "id": "hanging_queen_scandinavian",
+      "moves": ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qe5+", "Be2", "Qd4", "Nf3", "Qc5", "d4", "Qb4", "O-O", "Bg4", "Nd5", "Qd6", "Bf4", "Qxd5", "c4", "Qd8", "Qb3", "Bxf3", "Bxf3", "c6", "Qxb7", "Nd7", "Bxc6", "Rb8", "Bxb8"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 27,
+      "minLossCp": 150
+    },
+    {
+      "id": "hanging_knight_opening",
+      "moves": ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nd4", "Nxe5", "Qg5", "Nxf7", "Qxg2", "Rf1", "Qxe4+", "Be2", "Nf3#"],
+      "result": "0-1",
+      "color": "w",
+      "expectedBlunderPly": 12,
+      "minLossCp": 200
+    },
+    {
+      "id": "petrov_hanging_queen",
+      "moves": ["e4", "e5", "Nf3", "Nf6", "Nxe5", "Nxe4", "Qe2", "Nf6", "Nc6+", "Be7", "Nxd8"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 7,
+      "minLossCp": 250
+    },
+    {
+      "id": "back_rank_mate_blunder",
+      "startFen": "r5k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 30",
+      "moves": ["Ra2", "Rd8#"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 0,
+      "minLossCp": 300
+    },
+    {
+      "id": "custom_fen_black_move42_blunder",
+      "startFen": "6k1/5ppp/8/8/8/2Q5/5PPP/6K1 b - - 0 42",
+      "moves": ["Kh8", "Qc8#"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 0,
+      "minLossCp": 300
+    },
+    {
+      "id": "fried_liver_king_blunder",
+      "moves": ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Nxd5", "Nxf7", "Kxf7", "Qf3+", "Kg8", "Bxd5+"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 13,
+      "minLossCp": 250
+    },
+    {
+      "id": "hanging_rook_simple",
+      "startFen": "r4rk1/ppp2ppp/2n5/3q4/3P4/2N5/PPPQ1PPP/R3R1K1 w - - 0 15",
+      "moves": ["Rad1", "Rad8", "Re5", "Nxe5"],
+      "result": "0-1",
+      "color": "w",
+      "expectedBlunderPly": 2,
+      "minLossCp": 250
+    },
+    {
+      "id": "legal_trap_queen_blunder",
+      "moves": ["e4", "e5", "Nf3", "d6", "Bc4", "Bg4", "Nc3", "g6", "Nxe5", "Bxd1", "Bxf7+", "Ke7", "Nd5#"],
+      "result": "1-0",
+      "color": "b",
+      "expectedBlunderPly": 9,
+      "minLossCp": 300
+    }
+  ],
+  "position_facts": [
+    {
+      "id": "ruy_lopez_pin_c6",
+      "fen": "r1bqk1nr/ppp2ppp/2n5/1B2p3/3P4/5N2/PP3PPP/RNBQK2R b KQkq - 0 5",
+      "expectPin": { "pinned": "c6", "by": "b5" },
+      "expectIsolatedWhite": "d4"
+    },
+    {
+      "id": "check_from_queen_h4",
+      "fen": "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
+      "expectChecker": "h4",
+      "expectSideToMove": "w"
+    },
+    {
+      "id": "passed_pawn_white_d5",
+      "fen": "4k3/8/8/3P4/8/8/8/4K3 w - - 0 40",
+      "expectPassedWhite": "d5",
+      "expectOpenFile": "e"
+    },
+    {
+      "id": "doubled_pawns_c_file",
+      "fen": "4k3/ppp2ppp/8/8/8/2P5/PPP2PPP/4K3 w - - 0 20",
+      "expectSideToMove": "w",
+      "expectDoubledWhite": "c3",
+      "expectOpenFile": "d"
+    },
+    {
+      "id": "undefended_e5_pawn",
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+      "expectAttackedUndefended": "e5",
+      "expectSideToMove": "b"
+    },
+    {
+      "id": "undefended_bishop_c4",
+      "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+      "expectSideToMove": "b"
+    },
+    {
+      "id": "rook_pin_e_file",
+      "fen": "4k3/4r3/8/8/8/8/8/4R1K1 b - - 0 30",
+      "expectPin": { "pinned": "e7", "by": "e1" },
+      "expectOpenFile": "e"
+    },
+    {
+      "id": "isolated_black_d5",
+      "fen": "4k3/pp3ppp/8/3p4/8/8/PPP2PPP/4K3 w - - 0 25",
+      "expectIsolatedBlack": "d5",
+      "expectOpenFile": "e"
+    }
+  ],
+  "verifier_cases": [
+    {
+      "id": "valid_grounded_fools_mate",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "recordPvPly": 2,
+      "recordPvSan": ["e4", "Nc6"],
+      "answer": "Вместо [[played:2]] лучше было [[pv:2]]. [[board:2]]",
+      "expectOk": true,
+      "expectContains": "2. g4"
+    },
+    {
+      "id": "reject_before_after_contradiction",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "recordPvPly": 2,
+      "recordPvSan": ["e4", "Nc6"],
+      "answer": "После хода [[played:2]] лучшим вариантом был [[pv:2]].",
+      "expectOk": false
+    },
+    {
+      "id": "reject_raw_san_piece_move",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "answer": "Белые зевнули Qh4#.",
+      "expectOk": false
+    },
+    {
+      "id": "reject_russian_san_notation",
+      "moves": ["e4", "e5", "Nf3", "Nc6"],
+      "answer": "Нужно было вывести Кf3 и Лe1.",
+      "expectOk": false
+    },
+    {
+      "id": "reject_oob_board_marker",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "answer": "Ключевой момент показан на диаграмме [[board:12]].",
+      "expectOk": false
+    },
+    {
+      "id": "reject_more_than_three_boards",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "answer": "[[board:0]] [[board:1]] [[board:2]] [[board:3]]",
+      "expectOk": false
+    },
+    {
+      "id": "custom_fen_high_move_number",
+      "startFen": "7k/8/8/8/8/8/p7/7K b - - 0 42",
+      "moves": ["a1=Q+"],
+      "answer": "Решающее превращение [[played:0]].",
+      "expectOk": true,
+      "expectContains": "42... a1=Q+"
+    },
+    {
+      "id": "fallback_produces_verified_stockfish_answer",
+      "moves": ["f3", "e5", "g4", "Qh4#"],
+      "recordPvPly": 2,
+      "recordPvSan": ["e4", "Nc6"],
+      "testFallback": true,
+      "expectOk": true,
+      "expectContains": "2. e4 Nc6"
+    }
+  ],
+  "memory_and_fairplay": [
+    {
+      "id": "memory_rejects_raw_san",
+      "kind": "memory",
+      "args": { "action": "replace", "summary": "Ученик часто зевает 2. g4 и Qh4#." },
+      "expectOk": false
+    },
+    {
+      "id": "memory_accepts_conceptual_summary",
+      "kind": "memory",
+      "args": { "action": "replace", "summary": "Нужно отрабатывать безопасность короля в дебюте и проверку угроз соперника перед фланговыми ходами." },
+      "expectOk": true
+    },
+    {
+      "id": "memory_accepts_keep",
+      "kind": "memory",
+      "args": { "action": "keep", "summary": "" },
+      "expectOk": true
+    },
+    {
+      "id": "fairplay_drops_unfinished_game",
+      "kind": "fairplay",
+      "payload": { "question": "Подскажи ход", "game": { "result": "*", "moves": ["e4", "e5"] } },
+      "expectGameNull": true
+    }
+  ]
+}
