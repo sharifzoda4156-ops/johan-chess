@@ -129,17 +129,17 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* Home Lobby — Lichess-inspired Quick-Play Grid (zero duplicates with bottom tabs) */
-[data-screen=home],[data-screen=puzzles],[data-screen=play],[data-screen=coach],[data-screen=library],[data-screen=online],[data-screen=account]{
+[data-screen=home],[data-screen=puzzles],[data-screen=play],[data-screen=coach],[data-screen=library],[data-screen=online],[data-screen=friend],[data-screen=account]{
  max-width:540px;margin-inline:auto;
 }
 [data-screen=puzzles],[data-screen=library]{max-width:720px}
-.home-lobby{display:grid;gap:12px}
+.home-lobby{display:grid;gap:10px}
 .home-tabs{
  display:grid;grid-template-columns:1fr 1fr;gap:0;
  border-bottom:1px solid var(--line);
 }
 .home-tabs button{
- min-height:42px;padding:8px 10px 10px;border:0;border-bottom:2px solid transparent;border-radius:0;
+ min-height:40px;padding:7px 10px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;
  background:transparent;color:var(--muted);font-size:14px;font-weight:660;
  margin-bottom:-1px;box-shadow:none;
 }
@@ -148,28 +148,28 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .quick-grid-wrap{position:relative;isolation:isolate}
 .home-watermark{
  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
- width:176px;height:214px;opacity:.075;pointer-events:none;z-index:0;
+ width:168px;height:204px;opacity:.075;pointer-events:none;z-index:0;
  filter:grayscale(1) brightness(1.3);
 }
 .quick-grid{
  position:relative;z-index:1;
- display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
 }
 .quick-tile{
  width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
- min-height:74px;padding:10px 6px;border-radius:13px;
+ min-height:66px;padding:8px 6px;border-radius:13px;
  background:rgba(22,28,38,.86);border:1px solid var(--line);
  box-shadow:inset 0 1px 0 rgba(255,255,255,.03);
 }
 .quick-tile:hover:not(:disabled){background:rgba(34,197,94,.11);border-color:rgba(34,197,94,.42)}
-.quick-tile strong{font-size:20px;font-weight:720;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
-.quick-tile small{font-size:12px;color:var(--muted);font-weight:500;line-height:1.2}
+.quick-tile strong{font-size:19px;font-weight:720;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.quick-tile small{font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.2}
 .quick-tile-custom{background:rgba(30,39,54,.84);border-color:var(--line-strong)}
-.quick-tile-custom strong{font-size:15.5px;color:var(--accent)}
-.lobby-actions{display:grid;gap:8px}
+.quick-tile-custom strong{font-size:15px;color:var(--accent)}
+.lobby-actions{display:grid;gap:7px}
 .lobby-action-btn{
  width:100%;display:flex;align-items:center;gap:12px;text-align:left;
- min-height:56px;padding:10px 14px;border-radius:14px;
+ min-height:50px;padding:8px 14px;border-radius:14px;
  background:var(--surface);border:1px solid var(--line);
  box-shadow:inset 0 1px 0 rgba(255,255,255,.03);
 }
@@ -190,7 +190,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .home-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .home-stats>div{
  display:flex;align-items:baseline;justify-content:center;gap:8px;
- background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:10px 12px;
+ background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:8px 12px;
 }
 .home-stats strong{font-size:18px;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:760}
 .home-stats small{font-size:12px;color:var(--muted)}
@@ -315,7 +315,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 #playHistoryPanel{margin-top:12px}
 
 /* Chessboards — tactile frame, volumetric pieces, rich highlights */
-#board,#playBoard,#puzzleBoard,#studyBoard,#onlineBoard,.mini-board{
+#board,#playBoard,#puzzleBoard,#studyBoard,#onlineBoard,#friendBoard,.mini-board{
  position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
  aspect-ratio:1;overflow:hidden;border-radius:6px;user-select:none;-webkit-user-select:none;
  background:var(--dark-square);

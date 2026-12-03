@@ -302,6 +302,39 @@
 .online-wait{text-align:center;padding:22px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-inset)}
 .online-absence{color:var(--gold);border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.08);padding:10px 12px;border-radius:10px;font-variant-numeric:tabular-nums;text-align:center}
 
+/* Friend P2P Screen (QR code, invite link, persistent Guest ID) */
+.friend-panel{max-width:560px;margin:auto}
+.friend-guest-row{display:flex;align-items:flex-end;gap:10px;margin:8px 0 14px}
+.friend-guest-field{flex:1;min-width:0;display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
+.friend-guest-field input{width:100%;min-height:42px;padding:8px 12px;font-size:14px}
+#friendGuestCode{flex:none;height:42px;display:inline-flex;align-items:center;padding:0 11px;font-size:12.5px;font-weight:700;color:var(--gold);border-color:rgba(229,169,60,.32);font-variant-numeric:tabular-nums}
+.friend-invite-card{
+ display:grid;grid-template-columns:168px minmax(0,1fr);gap:14px;align-items:center;
+ padding:14px;border-radius:14px;background:var(--surface-inset);border:1px solid var(--line);margin:0 0 12px;
+}
+.friend-qr-box{
+ width:168px;height:168px;padding:10px;border-radius:12px;background:#ffffff;
+ display:grid;place-items:center;margin:auto;box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+.friend-qr-box svg{width:100%;height:100%;display:block;shape-rendering:crispEdges}
+.friend-invite-info{display:grid;gap:8px;min-width:0}
+.friend-invite-info p{margin:0;font-size:12.5px}
+.friend-invite-info input{width:100%;min-height:40px;padding:7px 10px;font-size:12px;color:#cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.friend-invite-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.friend-invite-actions button{min-height:42px;padding:8px 10px;font-size:13px}
+.friend-net-badge{
+ display:inline-flex;align-items:center;gap:6px;justify-self:start;
+ padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:700;
+ background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:var(--accent);
+}
+.friend-setup{display:grid;gap:10px;margin-top:10px}
+.friend-note{margin:12px 0 0;font-size:11.5px}
+@media(max-width:520px){
+ .friend-invite-card{grid-template-columns:1fr;text-align:center}
+ .friend-qr-box{width:196px;height:196px}
+ .friend-net-badge{justify-self:center}
+}
+
 /* Coach Chat & Account Screen */
 .account-panel>label,.account-panel .study-fields label{display:grid;gap:6px;margin:12px 0}
 .account-panel select{width:100%}
@@ -347,13 +380,13 @@
 .board-motion-piece .piece-image{display:block;width:92%;height:92%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
 .board-motion-moving{z-index:1}
 
-/* Fixed Board-First Game Workspace (offline play, online play, mobile review focus) */
-html:has(body.is-playing),html:has(body.is-online-playing),html:has(body.review-board-focus),
-body.is-playing,body.is-online-playing,body.review-board-focus{overflow:hidden;overscroll-behavior:none;height:100%;overflow-anchor:none}
-:is(body.is-playing,body.is-online-playing,body.review-board-focus) .app-header,
-:is(body.is-playing,body.is-online-playing,body.review-board-focus) .bottom-nav,
-:is(body.is-playing,body.is-online-playing,body.review-board-focus) footer{display:none!important}
-body.is-playing [data-screen=play],body.is-online-playing [data-screen=online],body.review-board-focus [data-screen=review]{
+/* Fixed Board-First Game Workspace (offline play, online play, friend P2P, mobile review focus) */
+html:has(body.is-playing),html:has(body.is-online-playing),html:has(body.is-friend-playing),html:has(body.review-board-focus),
+body.is-playing,body.is-online-playing,body.is-friend-playing,body.review-board-focus{overflow:hidden;overscroll-behavior:none;height:100%;overflow-anchor:none}
+:is(body.is-playing,body.is-online-playing,body.is-friend-playing,body.review-board-focus) .app-header,
+:is(body.is-playing,body.is-online-playing,body.is-friend-playing,body.review-board-focus) .bottom-nav,
+:is(body.is-playing,body.is-online-playing,body.is-friend-playing,body.review-board-focus) footer{display:none!important}
+body.is-playing [data-screen=play],body.is-online-playing [data-screen=online],body.is-friend-playing [data-screen=friend],body.review-board-focus [data-screen=review]{
  position:fixed;inset:0;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
  max-width:none;margin:0;background:var(--app-bg);overflow:hidden;overscroll-behavior:none;
 }
@@ -361,6 +394,7 @@ body.is-playing #playPanel,body.is-online-playing .online-panel,body.review-boar
  width:100%;height:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;
 }
 body.is-playing .play-topbar,body.is-playing #playStatus,body.is-playing #playHistoryPanel,body.is-playing #playSetup,
+body.is-friend-playing [data-screen=friend]>.screen-back,body.is-friend-playing #friendLobby,
 body.review-board-focus #importPanel,body.review-board-focus [data-screen=review]>.screen-back,
 body.review-board-focus #review .report,body.review-board-focus #review>section,
 body.is-online-playing [data-screen=online]>.screen-back,
@@ -426,7 +460,7 @@ body.review-board-focus #review,body.review-board-focus #review>.layout{height:1
 }
 .game-player strong.running:last-child{background:var(--ink);color:#0b0e14;border-color:var(--ink)}
 
-body.is-playing #playArea,body.is-online-playing.online-board-focus #onlineGame,body.review-board-focus #reviewBoardShell{
+body.is-playing #playArea,body.is-online-playing.online-board-focus #onlineGame,body.is-friend-playing #friendGame,body.review-board-focus #reviewBoardShell{
  display:grid;grid-template-rows:48px 32px minmax(0,1fr) 62px;max-width:none;width:100%;height:100%;margin:0;min-height:0;overflow:hidden;
 }
 body.review-board-focus #reviewBoardShell{grid-template-rows:48px 18px 32px minmax(0,1fr) 56px 104px}
@@ -453,24 +487,24 @@ body.review-board-focus #reviewBoardShell{grid-template-rows:48px 18px 32px minm
  background:transparent;color:var(--muted);font-size:13px;display:grid;place-items:center;
 }
 .strip-edge-btn:hover:not(:disabled){background:rgba(255,255,255,.06);color:var(--ink);border:0}
-:is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage{
+:is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage{
  container-type:size;
  --board-size:min(100cqw,720px,max(0px,calc(100cqh - 96px)));
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(48px,1fr) auto minmax(48px,1fr);
  align-items:center;justify-items:center;min-height:0;
 }
-:is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>.game-player{
+:is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>.game-player{
  width:min(100%,max(280px,var(--board-size)));align-self:end;
 }
-:is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>.game-player-bottom{align-self:start}
-:is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>:is(#playBoard,#onlineBoard,#board){
+:is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>.game-player-bottom{align-self:start}
+:is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>:is(#playBoard,#onlineBoard,#friendBoard,#board){
  width:min(100%,720px,max(0px,calc(100dvh - 300px)));
  width:var(--board-size);
  max-width:none;height:auto;aspect-ratio:1;margin:0;border-radius:0;touch-action:none;
  grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));overflow:hidden;
 }
 .game-stage .square,.game-stage .square .piece-image{touch-action:none}
-#playPromotion,#onlinePromotion,#reviewPromotion,.game-notice{
+#playPromotion,#onlinePromotion,#friendPromotion,#reviewPromotion,.game-notice{
  position:absolute;z-index:22;left:50%;top:50%;transform:translate(-50%,-50%);
  width:min(92%,340px);margin:0;padding:12px;background:var(--surface);border:1px solid var(--line-strong);
  border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.6);
@@ -566,15 +600,15 @@ body.review-board-focus #coach{
 .sr-game{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 @media(orientation:landscape) and (max-height:550px){
- :is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage{
+ :is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage{
   grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr 1fr;gap:0 12px;padding-inline:10px;
  }
- :is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>:is(#playBoard,#onlineBoard,#board){
+ :is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>:is(#playBoard,#onlineBoard,#friendBoard,#board){
   grid-column:1;grid-row:1/3;width:min(54vw,100cqh);
  }
- :is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>.game-player-top{grid-column:2;grid-row:1;width:100%;align-self:end}
- :is(body.is-playing,body.is-online-playing.online-board-focus,body.review-board-focus) .game-stage>.game-player-bottom{grid-column:2;grid-row:2;width:100%;align-self:start}
- body.is-playing #playArea,body.is-online-playing.online-board-focus #onlineGame{grid-template-rows:36px 26px minmax(0,1fr) 48px}
+ :is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>.game-player-top{grid-column:2;grid-row:1;width:100%;align-self:end}
+ :is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage>.game-player-bottom{grid-column:2;grid-row:2;width:100%;align-self:start}
+ body.is-playing #playArea,body.is-online-playing.online-board-focus #onlineGame,body.is-friend-playing #friendGame{grid-template-rows:36px 26px minmax(0,1fr) 48px}
  body.review-board-focus #reviewBoardShell{grid-template-rows:36px 14px 26px minmax(0,1fr) 46px 44px}
  .review-strip-row{height:26px}
  .strip-edge-btn{height:26px;min-height:26px}

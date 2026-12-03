@@ -12,6 +12,7 @@ import {initSoundSetting,playSound,soundForMove} from './sound.js';
 import {initNavigation} from './navigation.js';
 import {initTraining} from './training.js';
 import {initOnline} from './online.js';
+import {initFriendGame} from './friend-game.js';
 import {initGameShare,saveNativeFile} from './game-share.js';
 import {parseFenInput} from './share-core.js';
 import {hasOpenDialog,closeOpenDialog} from './dialog.js';
@@ -23,7 +24,7 @@ import {enginePath} from './engine-path.js';
 import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
-let training=null,onlineUI=null,importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
+let training=null,onlineUI=null,friendUI=null,importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
 let openingMap=null,openingPromise=null,detectedOpening=null;
 let explore=null,exploreSelected=null,explorePromo=[],retryTarget=null,reviewHint=null,reviewHintBusy=false,hintEngine=null;
 initThemes();initBoardMotion();initSoundSetting();
@@ -37,6 +38,7 @@ globalThis.matchMedia?.('(min-width: 900px)').addEventListener?.('change',syncRe
 globalThis.JohanHandleBack=()=>{
  if(hasOpenDialog()){closeOpenDialog();return true;}
  if(onlineUI?.handleBack?.())return true;
+ if(friendUI?.handleBack?.())return true;
  if(onlineLocked)return true;
  if(training?.handleBack?.())return true;
  if(document.body.classList.contains('review-board-focus')){openReviewBoard(false);return true;}
@@ -740,13 +742,21 @@ training=initTraining({
  unlock:()=>{navigation.setPlaying(false);$('importPanel').hidden=false;$('review').hidden=!game;$('aiPanel').hidden=false;},
  review:(text,auto,user)=>{navigation.show('review');if(user)$('user').value=user;if(pgn!==text||!game){if(!load(text))return;}openReviewBoard(true);if(auto&&results.length!==moves.length)$('analyze').click();},
  goHome:()=>navigation.show('home'),
- goOnline:({friend}={})=>{navigation.show('online');if(friend&&$('onlineFriendNick')&&!$('onlineSocial').hidden){$('onlineFriendNick').scrollIntoView({behavior:scrollBehavior(),block:'center'});$('onlineFriendNick').focus();}}
+ goOnline:({friend}={})=>{navigation.show(friend?'friend':'online');}
 });
 onlineUI=initOnline({
  canStart:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),
  lock:value=>{onlineLocked=value;setEngineOnlineLock(value);if(value){if(busy)$('stop').click();training?.interrupt();}navigation.setOnline(value);},
  review:(text,nick)=>{if(onlineLocked||busy||importing||training?.active())return;navigation.show('review');if(load(text)){onlineReviewName=nick;flipped=own()==='b';render();$('games').hidden=true;$('analyze').click();}},
  openOnline:()=>navigation.show('online')
+});
+friendUI=initFriendGame({
+ canStart:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),
+ lock:()=>{onlineLocked=true;setEngineOnlineLock(true);if(busy)$('stop').click();training?.interrupt();navigation.setFriend(true);},
+ unlock:()=>{onlineLocked=false;setEngineOnlineLock(false);navigation.setFriend(false);},
+ review:(text,auto,name)=>{if(onlineLocked||busy||importing||training?.active())return;navigation.show('review');if(load(text)){onlineReviewName=name||'';flipped=own()==='b';render();$('games').hidden=true;openReviewBoard(true);if(auto&&results.length!==moves.length)$('analyze').click();}},
+ goHome:()=>navigation.show('home'),
+ onOpenFriend:()=>navigation.show('friend')
 });
 initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),user:()=>$('user').value,open:text=>{navigation.show('review');return loadText(text);},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
 initStudyLibrary({
