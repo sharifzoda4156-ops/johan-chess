@@ -411,7 +411,23 @@ function renderBoard(animateMoves=[]){
 }
 function syncReviewStrip(){
  const strip=$('reviewMoveStrip');
- if(reviewStripMoves!==moves){reviewStripMoves=moves;const frag=document.createDocumentFragment();for(let i=0;i<moves.length;i++){const b=document.createElement('button');b.type='button';b.textContent=label(i);b.dataset.ply=String(i+1);b.onclick=()=>go(i+1);frag.append(b);}strip.replaceChildren(frag);}
+ if(reviewStripMoves!==moves){
+  reviewStripMoves=moves;
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<moves.length;i++){
+   const b=document.createElement('button');b.type='button';b.dataset.ply=String(i+1);b.onclick=()=>go(i+1);
+   b.append(elem('span',label(i),'strip-san'));
+   frag.append(b);
+  }
+  strip.replaceChildren(frag);
+ }
+ for(let i=0;i<strip.children.length;i++){
+  const btn=strip.children[i],r=results[i],want=r?r.kind:'';
+  if(btn.dataset.kind===want)continue;
+  btn.dataset.kind=want;
+  const old=btn.querySelector('.strip-badge');if(old)old.remove();
+  if(r)btn.append(elem('span',r.symbol,'strip-badge badge-'+r.kind));
+ }
  const previous=strip.querySelector('[aria-current="step"]');if(previous)previous.removeAttribute('aria-current');const current=cursor>0?strip.children[cursor-1]:null;
  if(current){current.setAttribute('aria-current','step');strip.scrollLeft=Math.max(0,current.offsetLeft-strip.offsetLeft-(strip.clientWidth-current.offsetWidth)/2);}else strip.scrollLeft=0;
 }
@@ -434,83 +450,91 @@ if($('reviewPromotionCancel'))$('reviewPromotionCancel').onclick=()=>{explorePro
 
 function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function badgePill(kind,symbol){return elem('span',symbol,'gr-badge-pill badge-'+kind);}
-function explainMove(r){
- if(r.kind==='brilliant')return 'Эффектная жертва, которая сохраняет или усиливает инициативу!';
- if(r.kind==='great')return 'Ключевой единственный сильный ход в острой позиции!';
- if(r.kind==='book')return detectedOpening?`Теория дебюта: ${detectedOpening.eco} · ${detectedOpening.name}.`:'Классический дебютный ход по теории.';
- if(r.kind==='best')return 'Точный лучший выбор Stockfish.';
- if(r.kind==='excellent')return `Почти идеально · лучший ход был ${r.bestSan}.`;
- if(r.kind==='good')return `Крепкий ход · немного точнее было ${r.bestSan}.`;
- if(r.kind==='inaccuracy')return `Небольшая неточность · лучше ${r.bestSan} (${displayScore(r.bestScore)} вместо ${displayScore(r.playedScore)}).`;
- if(r.kind==='miss')return `Упущенный тактический шанс! Ход ${r.bestSan} давал ${displayScore(r.bestScore)}.`;
- if(r.kind==='mistake')return `Ошибка · лучше было ${r.bestSan} (${displayScore(r.bestScore)} вместо ${displayScore(r.playedScore)}).`;
- return `Грубая ошибка · лучше было ${r.bestSan} (${displayScore(r.bestScore)} вместо ${displayScore(r.playedScore)}).`;
+function buildReviewCoachPrompt(){
+ const curChess=currentDisplayChess();
+ const fen=curChess?.fen()||'';
+ if(retryTarget){
+  const moveText=retryTarget.ply<moves.length?label(retryTarget.ply):'этой позиции';
+  return `Я пробую исправить ошибку перед ходом ${moveText} (лучший ход Stockfish: ${retryTarget.bestSan}). Объясни простыми словами, в чём идея ${retryTarget.bestSan} и почему мой вариант хуже.`;
+ }
+ if(explore){
+  const last=explore.frames.at(-1)?.last;
+  return `Объясни позицию после пробного хода ${last?.san||''} (FEN: ${fen}). Какие здесь главные идеи, планы и угрозы?`;
+ }
+ if(!moves.length&&curChess){
+  return `Разбери позицию FEN (${fen}). Какие главные планы, угрозы и лучший ход за ${curChess.turn()==='w'?'белых':'чёрных'}?`;
+ }
+ if(cursor>0&&results[cursor-1]){
+  const r=results[cursor-1];
+  return `Разбери ход ${label(cursor-1)} (${r.label}) в этой партии. Объясни, в чём плюсы и минусы этого хода и идею линии Stockfish (${r.bestSan}).`;
+ }
+ if(cursor>0){
+  return `Объясни позицию после хода ${label(cursor-1)} в этой партии: главные планы и угрозы обеих сторон.`;
+ }
+ return historical?'Разбери историческую партию '+historical.title+'. Объясни ключевые идеи, сильные ходы и критические ошибки обеих сторон по анализу Stockfish. Покажи мини-доски и выводы для моей игры.':'Разбери мою партию по данным Stockfish. Выдели главные ошибки, объясни их причины и предложи конкретную тренировку. Задай мне вопрос о том, что я рассчитывал в критической позиции.';
+}
+function askCoachFromReview(){
+ if(onlineLocked||!game||training?.active())return;
+ const prompt=buildReviewCoachPrompt();
+ openReviewBoard(false);
+ navigation.show('coach');
+ if($('aiQuestion')){
+  $('aiQuestion').value=prompt;
+  $('aiQuestion').dispatchEvent(new Event('input'));
+  $('aiQuestion').focus();
+ }
+ $('aiPanel')?.scrollIntoView({behavior:scrollBehavior()});
+}
+if($('reviewAskCoach'))$('reviewAskCoach').onclick=askCoachFromReview;
+function makeCoachAskButton(){
+ const btn=elem('button','Тренер','coach-ask-btn');
+ btn.type='button';
+ btn.onclick=askCoachFromReview;
+ return btn;
 }
 function renderCoach(){
  const el=$('coach');el.replaceChildren();
  const curChess=currentDisplayChess();
  const matchingPosEval=positionEval&&curChess&&positionEval.fen===curChess.fen()?positionEval:null;
+ const info=elem('div',undefined,'coach-tag-info');
+ const actions=elem('div',undefined,'coach-actions');
  if(retryTarget){
   if(retryTarget.solved){
-   const head=elem('div',undefined,'coach-head');
-   head.append(badgePill('best','★'),elem('b','Отлично! Лучший ход найден: '+retryTarget.bestSan));
-   el.append(head,elem('div','Ты исправил ошибку прямо на доске. Нажми «Вперёд» или «Момент», чтобы продолжить разбор.','coach-sub'));
-   return;
+   info.append(badgePill('best','★'),elem('b','Верно · '+retryTarget.bestSan));
+  }else{
+   info.append(badgePill('mistake','?'),elem('b',retryTarget.tried?retryTarget.tried+' — не лучший':'Найди лучший ход'));
   }
-  const head=elem('div',undefined,'coach-head');
-  head.append(badgePill('mistake','?'),elem('b','Попробуй исправить ошибку'));
-  const msg=retryTarget.tried?`Ход ${retryTarget.tried} не лучший. Нажми «Отменить» и попробуй ещё раз (или нажми «Подсказка»).`:'Сделай более сильный ход прямо на доске (или нажми «Подсказка»).';
-  el.append(head,elem('div',msg,'coach-sub'));
-  return;
- }
- if(!moves.length&&matchingPosEval){
+ }else if(!moves.length&&matchingPosEval){
   const whiteScore=matchingPosEval.score?{kind:matchingPosEval.score.kind,value:matchingPosEval.score.value*(matchingPosEval.side==='w'?1:-1)}:null;
-  const head=elem('div',undefined,'coach-head');
-  head.append(badgePill('best','★'),elem('b','Оценка: '+(whiteScore?displayScore(whiteScore):'—')+' · глубина '+matchingPosEval.depth));
-  el.append(head);
-  for(const l of matchingPosEval.lines){
-   const lScore=l.score?{kind:l.score.kind,value:l.score.value*(matchingPosEval.side==='w'?1:-1)}:null;
-   el.append(elem('div',(lScore?displayScore(lScore)+' · ':'')+l.line,'coach-pv'));
+  const topLine=matchingPosEval.lines?.[0]?.san||'';
+  info.append(badgePill('best','★'),elem('b',(whiteScore?displayScore(whiteScore):'—')+(topLine?' · '+topLine:'')));
+ }else if(explore){
+  const last=explore.frames.at(-1)?.last;
+  info.append(badgePill('great','★'),elem('b','Пробный'+(last?' · '+last.san:'')));
+ }else if(!moves.length){
+  info.append(elem('span','Позиция FEN · '+(curChess?.turn()==='b'?'ход чёрных':'ход белых'),'coach-tag-muted'));
+ }else if(!cursor){
+  info.append(detectedOpening?badgePill('book','📖'):elem('span','♟','coach-tag-muted'),elem('span',detectedOpening?`${detectedOpening.eco} · ${detectedOpening.name}`:'Начало партии','coach-tag-muted'));
+ }else if(!results[cursor-1]){
+  info.append(elem('b',label(cursor-1)),elem('span','· без оценки','coach-tag-muted'));
+ }else{
+  const r=results[cursor-1];
+  const needsBest=['inaccuracy','miss','mistake','blunder'].includes(r.kind)&&r.bestSan&&r.bestSan!==r.san;
+  info.append(badgePill(r.kind,r.symbol),elem('b',r.label),elem('span',needsBest?'· лучше '+r.bestSan:'· '+label(cursor-1),'coach-tag-muted'));
+  if(['mistake','miss','blunder'].includes(r.kind)){
+   const retryBtn=elem('button','Исправить','primary');
+   retryBtn.type='button';
+   retryBtn.onclick=()=>{
+    const targetPly=r.index;
+    go(targetPly);
+    retryTarget={ply:targetPly,best:r.best,bestSan:r.bestSan,solved:false,tried:null};
+    renderBoard();renderCoach();
+   };
+   actions.append(retryBtn);
   }
-  return;
  }
- if(explore){
-  const head=elem('div',undefined,'coach-head');
-  head.append(badgePill('great','★'),elem('b','Пробный вариант ('+(explore.frames.length-1)+' ход.)'));
-  el.append(head,elem('div',moves.length?'Двигай фигуры для проверки идей, нажми «Подсказка» для оценки Stockfish или «Отменить» для возврата.':'Нажми «Анализ» для оценки текущей позиции Stockfish или «Отменить» для возврата.','coach-sub'));
-  return;
- }
- if(!moves.length){
-  const turnLabel=curChess?.turn()==='b'?'ход чёрных':'ход белых';
-  el.append(elem('div',`Позиция FEN (${turnLabel}). Нажми «Анализ» (значок графика сверху) для оценки Stockfish или двигай фигуры прямо на доске.`,'coach-sub'));
-  return;
- }
- const r=results[cursor-1];
- if(!cursor){
-  el.append(elem('div',detectedOpening?`📖 ${detectedOpening.eco} · ${detectedOpening.name} — нажми «Вперёд» или «Анализ».`:'Начальная позиция. Листай ходы или запусти анализ Stockfish.','coach-sub'));
-  return;
- }
- if(!r){
-  el.append(elem('div',label(cursor-1)+' · запусти анализ, чтобы увидеть классификацию (!! / ★ / ??) и оценку.','coach-sub'));
-  return;
- }
- const head=elem('div',undefined,'coach-head');
- head.append(badgePill(r.kind,r.symbol),elem('b',label(cursor-1)+' · '+r.label));
- el.append(head,elem('div',explainMove(r),'coach-sub'));
- if(r.pv?.length)el.append(elem('div','Линия: '+r.pv.join(' '),'coach-pv'));
- if(['mistake','miss','blunder'].includes(r.kind)){
-  const actions=elem('div',undefined,'coach-actions');
-  const retryBtn=elem('button','Попробовать исправить','primary');
-  retryBtn.type='button';
-  retryBtn.onclick=()=>{
-   const targetPly=r.index;
-   go(targetPly);
-   retryTarget={ply:targetPly,best:r.best,bestSan:r.bestSan,solved:false,tried:null};
-   renderBoard();renderCoach();
-  };
-  actions.append(retryBtn);
-  el.append(actions);
- }
+ actions.append(makeCoachAskButton());
+ el.append(info,actions);
 }
 let renderedMoves=null,moveRows=[];
 function updateActiveMove(){
@@ -709,7 +733,7 @@ function coachContext(){
  const h=game.getHeaders();
  const playerName=(onlineReviewName||user).toLowerCase();
  const color=historical?null:h.White?.toLowerCase()===playerName?'w':h.Black?.toLowerCase()===playerName?'b':null;
- return {user,game:{source:historical?'historical':onlineReviewName?'lichess':h.Site==='Johan Chess'?'training':'import',historical:historical?{id:historical.id,title:historical.title,year:historical.year,source:historical.source}:null,termination:h.Termination||'',timeControl:h.TimeControl||'',white:player('w'),black:player('b'),date:h.Date||'',result:h.Result||'*',color,startFen,position:positions[cursor],cursor,moves:moves.map(m=>m.san),depth:analysisDepth??Number($('depth').value),complete:results.length===moves.length,analysis:results}};
+ return {user,game:{source:historical?'historical':onlineReviewName?'lichess':h.Site==='Johan Chess'?'training':'import',historical:historical?{id:historical.id,title:historical.title,year:historical.year,source:historical.source}:null,termination:h.Termination||'',timeControl:h.TimeControl||'',white:player('w'),black:player('b'),date:h.Date||'',result:h.Result||'*',color,startFen,position:explore?explore.chess.fen():positions[cursor],cursor,moves:moves.map(m=>m.san),depth:analysisDepth??Number($('depth').value),complete:results.length===moves.length,analysis:results}};
 }
 $('coachUnavailable').hidden=true;
 if($('libraryCoachNote'))$('libraryCoachNote').hidden=true;

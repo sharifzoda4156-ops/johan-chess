@@ -5,7 +5,7 @@ export const MOVE_CLASSES=Object.freeze([
  {kind:'best',symbol:'★',label:'Лучший'},
  {kind:'excellent',symbol:'👍',label:'Прекрасный'},
  {kind:'good',symbol:'✓',label:'Хороший'},
- {kind:'book',symbol:'📖',label:'Теория'},
+ {kind:'book',symbol:'📖',label:'Книга'},
  {kind:'inaccuracy',symbol:'?!',label:'Неточность'},
  {kind:'mistake',symbol:'?',label:'Ошибка'},
  {kind:'miss',symbol:'✖',label:'Упущение'},

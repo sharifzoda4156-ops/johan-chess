@@ -126,12 +126,22 @@ try{
   stable(reviewBox,await boardBox(page,'#board'));
   await page.locator('#flip').click();
   stable(reviewBox,await boardBox(page,'#board'));
-  // Interactive exploration on review board + Undo returns to main line
+  // Interactive exploration on review board + return pill never overlaps board squares + Undo returns to main line
   await page.locator('#board [data-square="d7"]').click();
   await page.locator('#board [data-square="d5"]').click();
   await page.locator('#reviewExplorePill').waitFor({state:'visible'});
+  const pillBox=await page.locator('#reviewExplorePill').boundingBox();
+  const pillOverlaps=pillBox&&!(pillBox.x+pillBox.width<=reviewBox.x+1||pillBox.x>=reviewBox.x+reviewBox.width-1||pillBox.y+pillBox.height<=reviewBox.y+1||pillBox.y>=reviewBox.y+reviewBox.height-1);
+  assert.equal(pillOverlaps,false,'Return-to-game pill must not overlap board squares');
   await page.locator('#reviewUndo').click();
   await page.locator('#reviewExplorePill').waitFor({state:'hidden'});
+  // Ask Coach directly from Review board
+  await page.locator('#reviewAskCoach').click();
+  assert.equal(await page.locator('[data-screen="coach"]').isVisible(),true,'Ask Coach from review opens Coach screen');
+  assert.ok((await page.evaluate(()=>document.getElementById('aiQuestion')?.value||'')).length>10,'Ask Coach prefills contextual question');
+  await page.locator('[data-tab="home"]').click();
+  await page.locator('[data-go="review"]').first().click();
+  if(viewport.width<900)await page.locator('#reviewOpenBoard').click();
   // 2-step Stockfish hint on review board
   await page.locator('#reviewHint').click();
   await page.waitForFunction(()=>document.querySelectorAll('#board .square.hint-piece').length===1,{},{timeout:25000});
@@ -144,6 +154,7 @@ try{
    await page.waitForFunction(()=>!document.getElementById('reviewAnalyze')?.classList.contains('running')&&document.querySelectorAll('#summary .gr-table .gr-row').length>=5,{},{timeout:60000});
    await page.locator('#reviewKeyMove').click();
    await page.waitForFunction(()=>document.querySelectorAll('#board .square-badge').length===1);
+   assert.ok((await page.locator('#reviewMoveStrip .strip-badge').count())>=5,'Move strip shows Chess.com classification badges');
    assert.ok((await page.locator('#reviewEvalText').textContent()).length>0,'Eval Bar populated after analysis');
    // FEN position load + Stockfish MultiPV-3 analysis
    await page.evaluate(()=>{const d=document.getElementById('importSource');if(d)d.open=true;});
