@@ -97,7 +97,14 @@ try{
   // Review: unified Lichess URL & PGN import, keyboard nav, check highlight & material
   await page.locator('[data-tab="home"]').click();
   await page.locator('[data-go="review"]').first().click();
+  const revAlign=await page.evaluate(()=>{
+   const d=document.querySelector('#depth').getBoundingClientRect();
+   const a=document.querySelector('#analyze').getBoundingClientRect();
+   return {dTop:d.top,dBottom:d.bottom,dHeight:d.height,aTop:a.top,aBottom:a.bottom,aHeight:a.height};
+  });
+  assert.ok(Math.abs(revAlign.dTop-revAlign.aTop)<=1&&Math.abs(revAlign.dBottom-revAlign.aBottom)<=1,'Depth select and Analyze button must align horizontally');
   await page.locator('#pgn').fill('https://lichess.org/Ab12Cd34abcd');
+  assert.equal(await page.locator('#analyze').isDisabled(),false,'Analyze button unlocks immediately when text is pasted into #pgn');
   await page.locator('#load').click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Нет завершённых'));
   await page.locator('#pgn').fill('https://lichess.org/Ab12Cd34');

@@ -34,14 +34,15 @@ export function initGameShare({Chess,canUse,open,user,exportPgn,notice}){
  }
 
  async function process(raw,item){
-  if(processing||!canUse())return;
+  if(processing||!canUse())return false;
   processing=true;$('load').disabled=true;
   try{
    if(!item||opened!==item){await importValue(raw,Boolean(item));if(item)opened=item;}
    if(item){await call('ack',{itemId:item});current=null;opened=null;}
    if(item)$('pgn').value='';
    $('sharedPending').hidden=true;
-  }catch(e){say(e.message);$('sharedPending').hidden=!current;}
+   return true;
+  }catch(e){say(e.message);$('sharedPending').hidden=!current;return false;}
   finally{processing=false;$('load').disabled=false;}
  }
 
@@ -60,7 +61,7 @@ export function initGameShare({Chess,canUse,open,user,exportPgn,notice}){
  $('load').onclick=()=>process($('pgn').value,current);
  $('shareDiscard').onclick=async()=>{
   if(!current||processing||!canUse())return;
-  try{await call('ack',{itemId:current});current=null;opened=null;$('sharedPending').hidden=true;$('pgn').value='';}
+  try{await call('ack',{itemId:current});current=null;opened=null;$('sharedPending').hidden=true;$('pgn').value='';$('pgn').dispatchEvent(new Event('input'));}
   catch(e){say(e.message);}
  };
  for(const [id,file] of [['sharePgnFile',true],['sharePgnText',false]])$(id).onclick=async()=>{
@@ -68,4 +69,5 @@ export function initGameShare({Chess,canUse,open,user,exportPgn,notice}){
   try{validatedSharedPgn(pgn,Chess);await call('share',{pgn,file});}catch(e){say(e.message);}
  };
  if(native){setInterval(poll,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});poll();}
+ return {loadInput:()=>process($('pgn').value,current)};
 }
