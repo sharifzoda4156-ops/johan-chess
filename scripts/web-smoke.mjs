@@ -31,7 +31,7 @@ try{
   assert.equal(await page.locator('html').getAttribute('data-hosting'),'pages');
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('img.brand-logo,#homeQuickPanel img.home-watermark')].every(img=>img.complete&&img.naturalWidth>0)),'Brand & watermark SVGs loaded');
 
-  // Home Lobby geometry check: 3x3 Quick-Start Grid + 3 equal-width stacked lobby actions + stats above bottom nav
+  // Home Lobby geometry check: 3x3 Quick-Start Grid + 4 equal-width stacked lobby actions + stats above bottom nav
   const homeGeom=await page.evaluate(()=>{
    const tiles=[...document.querySelectorAll('#homeQuickPanel .quick-tile')].map(e=>e.getBoundingClientRect());
    const actions=[...document.querySelectorAll('.lobby-actions .lobby-action-btn')].map(e=>e.getBoundingClientRect());
@@ -43,7 +43,7 @@ try{
   for(const row of [0,3,6]){
    assert.ok(Math.abs(homeGeom.tiles[row].y-homeGeom.tiles[row+1].y)<=1&&Math.abs(homeGeom.tiles[row+1].y-homeGeom.tiles[row+2].y)<=1,'Quick-start tiles form 3x3 grid');
   }
-  assert.equal(homeGeom.actions.length,3);
+  assert.equal(homeGeom.actions.length,4);
   for(const a of homeGeom.actions)assert.ok(Math.abs(a.width-homeGeom.actions[0].width)<=1,'Lobby action rows share exact 100% width');
   if(viewport.height>=800)assert.ok(homeGeom.statsBottom<=homeGeom.navTop+2,'Home lobby fits above bottom nav');
 
@@ -52,12 +52,28 @@ try{
   assert.equal(await page.locator('#homeOnlinePanel').isVisible(),true);
   await page.locator('[data-home-tab="quick"]').click();
 
+  // Play with a Friend (zero-login): auto-creates SVG QR code, invite URL, and persistent Guest ID
+  await page.locator('.lobby-actions [data-go="friend"]').first().click();
+  await page.locator('#friendQr svg').waitFor({state:'visible'});
+  const friendCheck=await page.evaluate(()=>({
+   viewBox:document.querySelector('#friendQr svg')?.getAttribute('viewBox')||'',
+   inviteUrl:document.querySelector('#friendInviteUrl')?.value||'',
+   guestCode:document.querySelector('#friendGuestCode')?.textContent||'',
+   guestName:document.querySelector('#friendGuestName')?.value||'',
+  }));
+  assert.match(friendCheck.viewBox,/^0 0 \d+ \d+$/,'Friend QR SVG must have valid viewBox');
+  assert.ok(friendCheck.inviteUrl.includes('?friend=')&&friendCheck.inviteUrl.includes('&tc='),'Friend invite URL generated');
+  assert.match(friendCheck.guestCode,/^ID: [A-Z0-9]{4}$/,'Persistent Guest ID code shown');
+  assert.ok(friendCheck.guestName.length>=3,'Guest name populated');
+  await page.locator('[data-tab="home"]').click();
+
   // Online Lichess screen must be enabled on Web (not Android-only stub)
   await page.locator('.lobby-actions [data-go="online"]').first().click();
   assert.equal(await page.locator('#onlineLogin').isDisabled(),false,'Web Lichess login button must be enabled');
   assert.equal((await page.locator('#onlineStatus').textContent()).includes('Android-сборка'),false,'Web Online must not show Android-only stub');
   await page.locator('[data-tab="profile"]').click();
   await page.locator('#profileAwards .profile-award').first().waitFor();
+  assert.match(await page.locator('#profileGuestBadge').textContent(),/Гостевой ID: [A-Z0-9]{4}/,'Profile shows persistent Guest ID');
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('#profileAwards img')].every(img=>img.complete&&img.naturalWidth>0)),'Award SVGs loaded');
   assert.equal(await page.locator('#soundEnabled').isChecked(),true,'Sound enabled by default');
 
