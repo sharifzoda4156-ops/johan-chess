@@ -9,6 +9,11 @@ test('clock charges moving side, gives increment only on legal move and detects 
  assert.equal(nextClock(makeClock('10+0','b',0),600000),null);assert.equal(clockText(1),'0:01');
  assert.equal(liveClockText(null),'∞');assert.equal(liveClockText(25000),'0:25');assert.equal(liveClockText(14150),'0:14.2');assert.equal(liveClockText(0),'0:00.0');
  assert.equal(nextClock(makeClock('free','b',0),100000000).b,null);
+ assert.deepEqual(remaining(makeClock('3+2','w',0),1000),{w:179000,b:180000});
+ assert.equal(nextClock(makeClock('2+1','w',0),1000).w,120000);
+ assert.equal(makeClock('1+0','w',0).w,60000);
+ assert.equal(makeClock('5+3','w',0).increment,3000);
+ assert.equal(makeClock('10+5','w',0).increment,5000);
 });
 test('checkmate, stalemate and repetition use full game history',()=>{
  const g=new Chess();for(const m of ['f3','e5','g4','Qh4#'])g.move(m);

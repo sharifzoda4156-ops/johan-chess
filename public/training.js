@@ -21,7 +21,7 @@ function outcomeTitle(end,color){
 export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnline}){
  let session=null,serial=0,selected=null,promotions=[],timer=null,finished=null,view='hub',botReturnTo='home',hint=null,optionsOpen=false,chatOpen=false;
  const status=t=>{$('playStatus').textContent=t;$('playGameStatus').textContent=t;};
- const TIME_LABELS={'10+0':'10 минут','15+10':'15 | 10','30+0':'30 минут',free:'Без часов'};
+ const TIME_LABELS={'1+0':'1 | 0 · Пуля','2+1':'2 | 1 · Пуля','3+0':'3 | 0 · Блиц','3+2':'3 | 2 · Блиц','5+0':'5 | 0 · Блиц','5+3':'5 | 3 · Блиц','10+0':'10 минут','10+5':'10 | 5 · Рапид','15+10':'15 | 10','30+0':'30 минут',free:'Без часов'};
  function historyList(){
   const select=$('playHistory');select.replaceChildren();
   const all=readHistory();
@@ -435,6 +435,30 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  }
  $('playStart').onclick=()=>start({fen:''});
  if($('playBotStart'))$('playBotStart').onclick=()=>start();
+ for(const tab of document.querySelectorAll('[data-home-tab]')){
+  tab.onclick=()=>{
+   const target=tab.dataset.homeTab;
+   for(const b of document.querySelectorAll('[data-home-tab]'))b.setAttribute('aria-pressed',String(b===tab));
+   if($('homeQuickPanel'))$('homeQuickPanel').hidden=target!=='quick';
+   if($('homeOnlinePanel'))$('homeOnlinePanel').hidden=target!=='online';
+  };
+ }
+ for(const tile of document.querySelectorAll('[data-quick-play]')){
+  tile.onclick=()=>{
+   if(session&&!session.done)return;
+   const ctrl=tile.dataset.quickPlay;
+   if(ctrl&&CONTROLS[ctrl]){$('playTime').value=ctrl;syncTimeLabels();}
+   start({fen:''});
+  };
+ }
+ for(const tile of document.querySelectorAll('[data-quick-online]')){
+  tile.onclick=()=>{
+   if(session&&!session.done)return;
+   const ctrl=tile.dataset.quickOnline;
+   if(ctrl&&$('onlineControl'))$('onlineControl').value=ctrl;
+   goOnline?.({friend:false});
+  };
+ }
  if($('playBack'))$('playBack').onclick=()=>{if(session)return;if(view==='bot'&&botReturnTo==='hub'){setView('hub');return;}goHome?.();};
  if($('playGameBackBtn'))$('playGameBackBtn').onclick=async()=>{
   const s=session;if(!s)return;
