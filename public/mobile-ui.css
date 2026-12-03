@@ -77,19 +77,27 @@
 #puzzleWorkspace{display:flex;flex-direction:column;align-items:center;gap:8px}
 .puzzle-coach-banner{
  width:100%;max-width:520px;display:flex;align-items:center;gap:10px;
- background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 12px;min-height:60px;
+ background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:9px 13px;min-height:60px;
+ transition:background-color var(--motion-fast) ease,border-color var(--motion-fast) ease;
 }
+.puzzle-coach-banner.is-wrong{background:rgba(220,38,38,.12);border-color:rgba(248,113,113,.45)}
+.puzzle-coach-banner.is-wrong strong{color:#fca5a5}
+.puzzle-coach-banner.is-correct{background:rgba(34,197,94,.1);border-color:rgba(52,211,153,.4)}
+.puzzle-coach-banner.is-correct strong{color:var(--success)}
 .puzzle-coach-emblem{
  display:grid;place-items:center;flex:none;width:40px;height:40px;
  border-radius:10px;overflow:hidden;
 }
 .puzzle-coach-copy{min-width:0;flex:1}
-.puzzle-coach-copy strong{font-size:14px;display:block}
+.puzzle-coach-copy strong{font-size:14.5px;display:block}
 .puzzle-coach-copy p{font-size:13px;line-height:1.35;margin:2px 0 0;min-height:0}
 #puzzleArea{width:100%;display:flex;flex-direction:column;align-items:center}
 .puzzle-focus #puzzleBoard{
  width:min(100%,500px,max(220px,calc(100dvh - 300px)));
  margin-inline:auto;border-radius:6px;
+}
+.square.puzzle-wrong-mark::before{
+ content:'';position:absolute;inset:0;background:rgba(239,68,68,.44);pointer-events:none;z-index:1;
 }
 .puzzle-focus #puzzleBoard .square[data-feedback]::after{
  content:'✓';position:absolute;inset:0 0 auto auto;width:40%;height:40%;
@@ -99,17 +107,29 @@
 .puzzle-focus #puzzleBoard .square[data-feedback=wrong]::after{content:'×';background:#dc2626}
 .puzzle-underboard{width:100%;max-width:520px;padding:0 2px 4px}
 .journey-session-score{display:flex;align-items:center;gap:9px;min-height:30px;font-variant-numeric:tabular-nums}
-#journeySessionXP{font-size:21px;color:var(--gold);font-weight:800}
-#journeyDelta,#journeyRun{font-size:13px;color:var(--success);font-weight:700}
-#puzzleElapsed{margin-left:auto;color:var(--muted);font-size:17px}
-#sessionProgress{height:8px;margin:4px 0}
+#journeySessionXP{font-size:21px;color:var(--ink);font-weight:800;letter-spacing:-.02em}
+#journeyDelta{font-size:13.5px;color:var(--accent);font-weight:800}
+#journeyRun{font-size:12.5px;color:var(--gold-soft);font-weight:700}
+#puzzleElapsed{margin-left:auto;color:var(--muted);font-size:15px;font-weight:650}
+#sessionProgress{height:10px;margin:5px 0}
+#journeySessionLevel{
+ flex:none;padding:2px 8px;border-radius:99px;background:var(--surface);border:1px solid var(--line);
+ color:var(--ink);font-size:11px;font-weight:720;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
 .journey-session-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin:2px 0}
 .journey-session-meta strong{color:var(--ink)}
 .puzzle-id{font-size:11px;color:var(--muted);margin:4px 0}
 .puzzle-action-row{display:flex;gap:8px;align-items:stretch;margin-top:6px}
 .puzzle-action-row button{min-width:0;flex:1;display:grid;gap:2px;place-items:center;padding:6px 4px;font-size:20px;min-height:48px;background:var(--surface);border-color:var(--line)}
 .puzzle-action-row button span{font-size:11px;font-weight:650;line-height:1.15}
-.puzzle-action-row button.primary{flex:2;background:linear-gradient(180deg,#22c55e,#16a34a);color:var(--on-accent);font-size:17px;font-weight:800}
+.puzzle-action-row button.primary{flex:2;background:linear-gradient(180deg,#27ce64,#18a950);color:var(--on-accent);font-size:17px;font-weight:800}
+.puzzle-action-row button.primary.puzzle-retry-danger{
+ background:linear-gradient(180deg,#ef4444,#dc2626);color:#fff;
+ border-color:rgba(252,165,165,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(220,38,38,.28);
+}
+.puzzle-action-row button.primary.puzzle-retry-danger:hover:not(:disabled){
+ background:linear-gradient(180deg,#f87171,#ef4444);color:#fff;border-color:rgba(254,202,202,.55);
+}
 .puzzle-focus .daily-hearts{text-align:center;letter-spacing:7px;font-size:24px;line-height:1.3;color:var(--danger);margin:4px 0}
 #puzzleDailyResult{text-align:center;padding:8px 12px 12px}
 #dailyResultBoard{width:min(62vw,250px);margin:4px auto 14px}

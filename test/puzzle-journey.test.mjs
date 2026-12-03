@@ -36,14 +36,37 @@ test('timer counts only active time, repeated resume and pause are harmless',()=
 });
 
 import {Chess} from 'chess.js';
-import {buildPuzzleReview} from '../public/puzzle-core.js';
-import {dailyPenalty} from '../public/puzzle-journey.js';
+import {buildPuzzleReview,explainWrongMove} from '../public/puzzle-core.js';
+import {dailyPenalty,journeyTargetRating} from '../public/puzzle-journey.js';
 test('daily hearts end at zero, free attempts start independently',()=>{
  let hearts=5;for(let i=0;i<5;i++)hearts=dailyPenalty(hearts);assert.equal(hearts,0);assert.equal(dailyPenalty(0),0);assert.equal(dailyPenalty(5),4);
 });
 test('journey training repeats never affect XP or current streak',()=>{
  const s=rewardJourney({},p,{day,seconds:10,target:1100,clean:true}).state;
  for(const clean of [true,false]){const r=rewardJourney(s,p,{day,seconds:1,target:1100,clean,practice:true});assert.deepEqual(r.state,s);assert.equal(r.reward,null);}
+});
+test('journey starts at beginner ~600 rating and awards partial XP on assisted solve without reveal',()=>{
+ assert.equal(journeyTargetRating(0),600);
+ assert.ok(journeyTargetRating(500)>journeyTargetRating(0));
+ assert.ok(journeyTargetRating(1e9)<=2600);
+ const partial=rewardJourney({},p,{day,seconds:20,target:600,clean:false,solved:true});
+ assert.equal(partial.reward.points,8);
+ assert.equal(partial.reward.assisted,true);
+ assert.equal(partial.state.xp,8);
+ assert.equal(partial.state.streak,0);
+});
+test('explainWrongMove detects hanging queen and immediate mate with red threat arrow',()=>{
+ const c=new Chess('1r1q1rk1/p1p1bppp/1p1pb3/8/3Qn3/PP2P1P1/1BP2PBP/R4RK1 w - - 0 1');
+ const m=c.move({from:'d4',to:'d5'});
+ const info=explainWrongMove(c,m,Chess);
+ assert.equal(info.title,'Неверно');
+ assert.match(info.detail,/ферзя/);
+ assert.deepEqual(info.arrow,{from:'e6',to:'d5',brush:'threat'});
+ const matePos=new Chess('rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2');
+ const blunder=matePos.move({from:'g2',to:'g4'});
+ const mateInfo=explainWrongMove(matePos,blunder,Chess);
+ assert.match(mateInfo.detail,/мат/i);
+ assert.deepEqual(mateInfo.arrow,{from:'d8',to:'h4',brush:'threat'});
 });
 test('published solution review includes start and legal moves without mutating live position',()=>{
  const live=new Chess();const start=live.fen();const frames=buildPuzzleReview({startFen:start,solution:['e2e4','e7e5','g1f3']},Chess);
