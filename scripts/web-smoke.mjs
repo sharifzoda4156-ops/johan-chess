@@ -29,25 +29,31 @@ try{
   await page.goto(url,{waitUntil:'load'});
   await page.waitForFunction(()=>document.querySelector('#homePlayed').textContent!=='—');
   assert.equal(await page.locator('html').getAttribute('data-hosting'),'pages');
-  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('img.brand-logo,img.hero-knight')].every(img=>img.complete&&img.naturalWidth>0)),'Brand & knight SVGs loaded');
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('img.brand-logo,#homeQuickPanel img.home-watermark')].every(img=>img.complete&&img.naturalWidth>0)),'Brand & watermark SVGs loaded');
 
-  // Home Dashboard geometry check: 50/50 Hero CTAs + 2x2 Bento Grid
+  // Home Lobby geometry check: 3x3 Quick-Start Grid + 3 equal-width stacked lobby actions + stats above bottom nav
   const homeGeom=await page.evaluate(()=>{
-   const btns=[...document.querySelectorAll('.home-hero-actions button')].map(e=>e.getBoundingClientRect());
-   const cards=[...document.querySelectorAll('.home-bento .bento-card')].map(e=>e.getBoundingClientRect());
+   const tiles=[...document.querySelectorAll('#homeQuickPanel .quick-tile')].map(e=>e.getBoundingClientRect());
+   const actions=[...document.querySelectorAll('.lobby-actions .lobby-action-btn')].map(e=>e.getBoundingClientRect());
    const stats=document.querySelector('.home-stats').getBoundingClientRect();
    const nav=document.querySelector('.bottom-nav').getBoundingClientRect();
-   return {btns,cards,statsBottom:stats.bottom,navTop:nav.top};
+   return {tiles,actions,statsBottom:stats.bottom,navTop:nav.top};
   });
-  assert.equal(homeGeom.btns.length,2);
-  assert.ok(Math.abs(homeGeom.btns[0].y-homeGeom.btns[1].y)<=1,'Hero CTAs aligned on one row');
-  assert.ok(Math.abs(homeGeom.btns[0].width-homeGeom.btns[1].width)<=2,'Hero CTAs equal 50/50 width');
-  assert.equal(homeGeom.cards.length,4);
-  assert.ok(Math.abs(homeGeom.cards[0].y-homeGeom.cards[1].y)<=1&&Math.abs(homeGeom.cards[2].y-homeGeom.cards[3].y)<=1,'Bento cards form 2x2 grid');
-  if(viewport.height>=800)assert.ok(homeGeom.statsBottom<=homeGeom.navTop+2,'Home dashboard fits above bottom nav');
+  assert.equal(homeGeom.tiles.length,9);
+  for(const row of [0,3,6]){
+   assert.ok(Math.abs(homeGeom.tiles[row].y-homeGeom.tiles[row+1].y)<=1&&Math.abs(homeGeom.tiles[row+1].y-homeGeom.tiles[row+2].y)<=1,'Quick-start tiles form 3x3 grid');
+  }
+  assert.equal(homeGeom.actions.length,3);
+  for(const a of homeGeom.actions)assert.ok(Math.abs(a.width-homeGeom.actions[0].width)<=1,'Lobby action rows share exact 100% width');
+  if(viewport.height>=800)assert.ok(homeGeom.statsBottom<=homeGeom.navTop+2,'Home lobby fits above bottom nav');
+
+  // Switching Home Online tab reveals Lichess quick controls cleanly
+  await page.locator('[data-home-tab="online"]').click();
+  assert.equal(await page.locator('#homeOnlinePanel').isVisible(),true);
+  await page.locator('[data-home-tab="quick"]').click();
 
   // Online Lichess screen must be enabled on Web (not Android-only stub)
-  await page.locator('[data-go="online"]').first().click();
+  await page.locator('.lobby-actions [data-go="online"]').first().click();
   assert.equal(await page.locator('#onlineLogin').isDisabled(),false,'Web Lichess login button must be enabled');
   assert.equal((await page.locator('#onlineStatus').textContent()).includes('Android-сборка'),false,'Web Online must not show Android-only stub');
   await page.locator('[data-tab="profile"]').click();
@@ -126,23 +132,14 @@ try{
   }
   if(viewport.width<900)await page.locator('#reviewCloseBoard').click();
 
-  // Play Hub ("Новая партия") & Bot Setup ("Игра с ботом"): equal 100% widths + Drag & Drop
+  // Direct Bot Setup ("Игра с ботом") from Home lobby (no duplicate intermediate Play Hub) + Drag & Drop
   await page.locator('[data-tab="home"]').click();
-  await page.locator('[data-go="play"]').first().click();
-  const hubWidths=await page.evaluate(()=>[
-   document.getElementById('playTimeRow').getBoundingClientRect().width,
-   document.getElementById('playStart').getBoundingClientRect().width,
-   ...[...document.querySelectorAll('#playHub .play-mode-btn')].map(b=>b.getBoundingClientRect().width)
-  ]);
-  for(const w of hubWidths)assert.ok(Math.abs(w-hubWidths[1])<=1,'Hub controls share exact 100% width: '+JSON.stringify(hubWidths));
-  await page.locator('#playBotOpen').click();
+  await page.locator('.lobby-actions [data-go="play-bot"]').first().click();
   assert.equal(await page.locator('#playTopbarTitle').textContent(),'Игра с ботом');
   await page.locator('#playBotGrid [data-level="0"]').click();
   await page.locator('#playBotTime').selectOption('free');
-  await page.locator('#playBack').click();
-  assert.equal(await page.locator('#playTopbarTitle').textContent(),'Новая партия');
-  assert.equal(await page.locator('#playTimeLabel').textContent(),'Без часов');
-  await page.locator('#playStart').click();
+  assert.equal(await page.locator('#playBotTimeLabel').textContent(),'Без часов');
+  await page.locator('#playBotStart').click();
   await page.locator('#playBoard [data-square="e2"]').waitFor();
   assert.equal(await page.locator('#playBoard [data-square]').count(),64);
   await page.waitForFunction(()=>document.querySelector('#playStatus').textContent.startsWith('Твой ход'),{},{timeout:30000});

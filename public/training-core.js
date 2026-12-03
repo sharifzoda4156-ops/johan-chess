@@ -1,6 +1,18 @@
 export const LEVELS=[0,3,6,10,15,20];
 export const DEFAULT_ADAPTIVE=1;
-export const CONTROLS={'free':{base:null,increment:0},'10+0':{base:600000,increment:0},'15+10':{base:900000,increment:10000},'30+0':{base:1800000,increment:0}};
+export const CONTROLS={
+ 'free':{base:null,increment:0},
+ '1+0':{base:60000,increment:0},
+ '2+1':{base:120000,increment:1000},
+ '3+0':{base:180000,increment:0},
+ '3+2':{base:180000,increment:2000},
+ '5+0':{base:300000,increment:0},
+ '5+3':{base:300000,increment:3000},
+ '10+0':{base:600000,increment:0},
+ '10+5':{base:600000,increment:5000},
+ '15+10':{base:900000,increment:10000},
+ '30+0':{base:1800000,increment:0}
+};
 export const opposite=c=>c==='w'?'b':'w';
 export const resultFor=c=>c==='w'?'1-0':'0-1';
 export function clockText(ms){if(ms===null)return '∞';const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
