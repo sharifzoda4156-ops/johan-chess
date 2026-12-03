@@ -54,10 +54,10 @@ export function decodeAnswer(message){
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-export async function askCoach(payload,{token,fetcher=globalThis.fetch.bind(globalThis),onStatus=()=>{},sleeper=sleep,repo=COACH_REPO,ref=COACH_REF,id=newRequestId(),pollMs=4000,findTimeoutMs=90000,runTimeoutMs=1500000,isCancelled=()=>false}={}){
+export async function askCoach(payload,{token,fetcher=globalThis.fetch.bind(globalThis),onStatus=()=>{},sleeper=sleep,repo=COACH_REPO,ref=COACH_REF,id=newRequestId(),pollMs=3000,findTimeoutMs=90000,runTimeoutMs=1500000,isCancelled=()=>false}={}){
   if(!tokenOk(token))throw Error('Нужен токен GitHub (fine-grained, право Actions: Read and write).');
   const api=async(path,init={})=>{
-    const r=await fetcher('https://api.github.com/repos/'+repo+path,{...init,headers:{accept:'application/vnd.github+json','x-github-api-version':'2022-11-28',authorization:'Bearer '+token.trim(),...(init.body?{'content-type':'application/json'}:{})}});
+    const r=await fetcher('https://api.github.com/repos/'+repo+path,{cache:'no-store',...init,headers:{accept:'application/vnd.github+json','x-github-api-version':'2022-11-28',authorization:'Bearer '+token.trim(),...(init.body?{'content-type':'application/json'}:{})}});
     if(r.status===401||r.status===403)throw Error('GitHub отклонил токен (проверь срок действия и право Actions).');
     if(r.status===404)throw Error('Репозиторий или workflow не найден: проверь токен и ветку '+ref+'.');
     if(!r.ok)throw Error('GitHub API '+r.status);

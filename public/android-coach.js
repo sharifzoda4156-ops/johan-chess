@@ -65,10 +65,10 @@ function syncStatus(s){
   $('aiConsent').hidden=!connected||s.sharing;
   $('aiLogout').hidden=!connected;
   $('aiForget').hidden=true;
-  $('aiModel').replaceChildren();
-  if(active){const o=document.createElement('option');o.value=MODEL;o.textContent='Qwen3.5-9B (GitHub Actions)';$('aiModel').append(o);}
-  $('aiModel').disabled=true;$('aiAsk').disabled=!active;
-  sayAccount(active?'Тренер подключён.':connected?'Токен сохранён. Разреши отправку данных в GitHub Actions.':'Токен не добавлен.');syncChat();
+   $('aiModel').replaceChildren();
+   if(active){const o=document.createElement('option');o.value=MODEL;o.textContent='Qwen3.5-4B (GitHub Actions)';$('aiModel').append(o);}
+   $('aiModel').disabled=true;$('aiAsk').disabled=!active;
+   sayAccount(active?'Тренер подключён.':connected?'Токен сохранён. Разреши отправку данных в GitHub Actions.':'Токен не добавлен.');syncChat();
 }
 async function refresh(){
   const t=getToken();
@@ -109,7 +109,7 @@ export function initCoach(provider,options){
    if(toolOptions?.onlineLocked?.())throw Error('Тренер недоступен во время онлайн-партии');
    switchMemory();const requestKey=scopeKey;
    const question=$('aiQuestion').value.trim();if(!question||!requestKey||!active)return;
-   pendingQuestion=question;showHistory();
+   $('aiQuestion').value='';pendingQuestion=question;showHistory();
    const ctx=contextProvider();
    const include=$('aiShare').checked&&!!toolOptions?.canAnalyze();
    const g=include&&ctx.game&&['1-0','0-1','1/2-1/2'].includes(ctx.game.result)&&Array.isArray(ctx.game.moves)?ctx.game:null;
@@ -121,14 +121,26 @@ export function initCoach(provider,options){
    const requestToken=getToken();
    const memoryUpdate=createMemoryUpdate(memory,()=>memoryAllowed&&$('aiShareHistory').checked&&sameProfile()&&getToken()===requestToken);
    $('aiCacheStatus').textContent='';
-   const result=await askCoach({question,history:previous.map(m=>({role:m.role,content:m.content})),game:gamePayload,profile,stats,memoryUpdate:compact&&memoryAllowed},{token:requestToken,onStatus:say,isCancelled:()=>!!toolOptions?.onlineLocked?.()});
+   const startedAt=Date.now();
+   let stage='Отправляю запрос тренеру…';
+   const fmtElapsed=()=>{const s=Math.max(0,Math.floor((Date.now()-startedAt)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+   const updateLiveStatus=()=>say(`${stage} (${fmtElapsed()} · обычно ~45–90 с)`);
+   updateLiveStatus();
+   const ticker=setInterval(updateLiveStatus,1000);
+   let result;
+   try{
+    result=await askCoach({question,history:previous.map(m=>({role:m.role,content:m.content})),game:gamePayload,profile,stats,memoryUpdate:compact&&memoryAllowed},{token:requestToken,onStatus:s=>{stage=s;updateLiveStatus();},isCancelled:()=>!!toolOptions?.onlineLocked?.()});
+   }catch(e){
+    if(!$('aiQuestion').value)$('aiQuestion').value=question;
+    throw e;
+   }finally{clearInterval(ticker);}
    if(toolOptions?.onlineLocked?.())throw Error('Ответ отменён: онлайн-партия');
    const answer=typeof result.answer==='string'?result.answer.trim():'';if(!answer)throw Error('Пустой ответ');
    if(getToken()!==requestToken)throw Error('Ответ отменён: токен изменился');
    const pair=[{role:'user',content:question},{role:'assistant',content:answer,parts:snapshotBoards(answer,g,result.boards)}];
   if(requestKey!==memoryKey(account,contextProvider().user)){const saved=loadMemory(localStorage,requestKey,Chess);const stored=saveMemory(localStorage,requestKey,{...saved,history:[...saved.history,...pair]},Chess);switchMemory();say(stored.saved?'Ответ сохранён в предыдущем профиле.':'Не удалось сохранить ответ предыдущего профиля.');return;}
   if(compact&&memoryAllowed&&!result.degraded&&result.memoryUpdate)memoryUpdate.execute(result.memoryUpdate);
-  memory=memoryUpdate.finish(memory);pendingQuestion='';history.push(...pair);const saved=persist();$('aiSummary').value=memory.summary;$('aiQuestion').value='';showHistory();say(!saved?'Ответ получен, но сохранение не удалось.':result.degraded?'Ответ получен в безопасном режиме (только проверенные данные Stockfish).':'Ответ получен.');
+  memory=memoryUpdate.finish(memory);pendingQuestion='';history.push(...pair);const saved=persist();$('aiSummary').value=memory.summary;showHistory();say(!saved?'Ответ получен, но сохранение не удалось.':result.degraded?'Ответ получен в безопасном режиме (только проверенные данные Stockfish).':'Ответ получен.');
  });
  for(const [id,k] of [['aiSummary','summary'],['aiNotes','notes'],['aiGoal','goal'],['aiFocus','focus'],['aiMinutes','minutes'],['aiPlan','plan']])$(id).onchange=()=>{if(!scopeKey||busy)return;memory[k]=k==='minutes'?Number($(id).value):$(id).value;persist();};
  document.addEventListener('jc-screen',e=>{if(['coach','account'].includes(e.detail)&&!busy){switchMemory();syncChat();}});

@@ -92,7 +92,7 @@ try{
   const payload=decodePayload(process.env.COACH_PAYLOAD_B64);
   const {rows,facts,fens,ucis,searchLines}=payload.game?await analyze(payload.game):{rows:[],facts:[],fens:[],ucis:[],searchLines:[]};
   const gameTools=createGameTools({game:payload.game,rows,fens,searchLines,Chess});
-  const {execute,schemas}=combineCoachTools(gameTools,createStudyTools({Chess,stats:payload.stats}),GAME_TOOLS,payload.stats?[...STUDY_TOOLS,TRAINING_STATS_TOOL]:STUDY_TOOLS);
+  const {execute,schemas}=combineCoachTools(gameTools,createStudyTools({Chess,stats:payload.stats}),payload.game?GAME_TOOLS:[],payload.stats?[...STUDY_TOOLS,TRAINING_STATS_TOOL]:STUDY_TOOLS);
   const maia=createMaiaTool({game:payload.game,fens,Chess});
   const memoryTool=createMemoryTool(payload.memoryUpdate,{validateSummary:s=>!hasMoveNotation(s)});
   const verifier=createAnswerVerifier({game:payload.game,fens,Chess});

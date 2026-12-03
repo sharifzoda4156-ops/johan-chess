@@ -15,6 +15,7 @@ test('askCoach full flow',async()=>{
   const id=newRequestId();const calls=[];let polls=0;
   const fetcher=async(url,init={})=>{
     calls.push((init.method||'GET')+' '+url.replace('https://api.github.com/repos/o/r',''));
+    assert.equal(init.cache,'no-store');
     assert.equal(init.headers.authorization,'Bearer '+TOKEN);
     if(url.endsWith('/dispatches')){const body=JSON.parse(init.body);assert.equal(body.inputs.request_id,id);assert.equal(body.ref,'main');return res(null,204);}
     if(url.includes('/workflows/coach-runner.yml/runs'))return res({workflow_runs:[{id:1,display_title:'other'},{id:7,display_title:'coach '+id,html_url:'u'}]});
