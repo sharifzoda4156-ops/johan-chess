@@ -24,7 +24,7 @@ import {enginePath} from './engine-path.js';
 import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
-let training=null,onlineUI=null,friendUI=null,importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
+let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
 let openingMap=null,openingPromise=null,detectedOpening=null;
 let explore=null,exploreSelected=null,explorePromo=[],retryTarget=null,reviewHint=null,reviewHintBusy=false,hintEngine=null;
 initThemes();initBoardMotion();initSoundSetting();
@@ -121,7 +121,7 @@ function renderEvalBar(){
 function openLoadedFen(c,rawSource){
  clearExplore();historical=null;onlineReviewName='';game=c;moves=[];startFen=c.fen();positions=[startFen];pgn=rawSource||startFen;results=[];positionEval=null;analysisDepth=null;cursor=0;detectedOpening=null;
  sideFilter='both';syncSideFilterUI();flipped=c.turn()==='b';
- $('review').hidden=false;$('analyze').disabled=false;$('export').disabled=true;$('progress').hidden=true;
+ $('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;
  if(isDesktop()&&$('importSource'))$('importSource').open=false;
  openReviewBoard(true);render();
  if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});
@@ -144,7 +144,7 @@ function load(text,study=null){
  clearExplore();historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;
  detectedOpening=matchOpening(moves);
  if(!openingMap&&startFen===STANDARD_FEN)loadOpeningBook().then(()=>{if(game===c){detectedOpening=matchOpening(moves);renderCoach();renderReport();}});
- const mine=historical?null:matchedSide();sideFilter=mine?'mine':'both';syncSideFilterUI();flipped=historical?historical.result==='0-1':mine==='b';$('review').hidden=false;$('analyze').disabled=false;$('export').disabled=true;$('progress').hidden=true;if(isDesktop()&&$('importSource'))$('importSource').open=false;openReviewBoard(true);render();if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});status((historical?historical.title+' · '+historical.year:'Партия загружена')+': '+h.length+' полуходов.');return true;
+ const mine=historical?null:matchedSide();sideFilter=mine?'mine':'both';syncSideFilterUI();flipped=historical?historical.result==='0-1':mine==='b';$('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;if(isDesktop()&&$('importSource'))$('importSource').open=false;openReviewBoard(true);render();if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});status((historical?historical.title+' · '+historical.year:'Партия загружена')+': '+h.length+' полуходов.');return true;
  }catch(e){status('Не удалось прочитать PGN или FEN: '+e.message);return false;}
 }
 function loadText(text){
@@ -173,9 +173,15 @@ async function downloadOrSave(filename,mime,content){
 }
 $('exportPgn').onclick=()=>{if(!game||!moves.length||!results.length)return;downloadOrSave('johan-chess-analysis.pgn','application/x-chess-pgn',currentPgn());};
 $('copyPgn').onclick=async()=>{if(!game)return;const isFen=!moves.length;const text=isFen?(currentDisplayChess()?.fen()||startFen):currentPgn();try{await navigator.clipboard.writeText(text);status(isFen?'FEN скопирован.':'PGN скопирован.');}catch{$('pgn').value=text;$('importSource').open=true;status('Буфер обмена недоступен: '+(isFen?'FEN':'PGN')+' помещён в поле ввода.');}};
-$('fetch').onclick=async()=>{if(busy||importing||training?.active())return;importing=true;for(const id of ['fetch','load','games','user'])$(id).disabled=true;status('Загружаю завершённые партии…');try{const r=await platformFetch('/api/games?user='+encodeURIComponent($('user').value.trim()));const data=await r.json();if(!r.ok)throw Error(data.error);imported=data.games||[];if(!imported.length)throw Error('Партии не найдены');const select=$('games');select.replaceChildren();imported.forEach((g,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${g.white} — ${g.black} · ${g.timeClass||''} · ${new Date(g.ended*1000).toLocaleDateString('ru')}`;select.append(o);});select.hidden=false;load(imported[0].pgn);}catch(e){status(e.message);$('importSource').open=true;}finally{importing=false;for(const id of ['fetch','load','games','user'])$(id).disabled=busy||!!training?.active();}};
+$('fetch').onclick=async()=>{if(busy||importing||training?.active())return;importing=true;for(const id of ['fetch','load','games','user'])$(id).disabled=true;syncAnalyzeButton();status('Загружаю завершённые партии…');try{const r=await platformFetch('/api/games?user='+encodeURIComponent($('user').value.trim()));const data=await r.json();if(!r.ok)throw Error(data.error);imported=data.games||[];if(!imported.length)throw Error('Партии не найдены');const select=$('games');select.replaceChildren();imported.forEach((g,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${g.white} — ${g.black} · ${g.timeClass||''} · ${new Date(g.ended*1000).toLocaleDateString('ru')}`;select.append(o);});select.hidden=false;load(imported[0].pgn);}catch(e){status(e.message);$('importSource').open=true;}finally{importing=false;for(const id of ['fetch','load','games','user'])$(id).disabled=busy||!!training?.active();syncAnalyzeButton();}};
 $('games').onchange=()=>{if(importing)return;const g=imported[Number($('games').value)];if(g)load(g.pgn);};
-function setBusy(v){busy=v;for(const id of ['fetch','load','games','user','depth'])$(id).disabled=v;$('analyze').disabled=v||!game;$('stop').hidden=!v;$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);}
+function syncAnalyzeButton(){
+ const hasInput=!!$('pgn')?.value.trim();
+ $('analyze').disabled=busy||importing||onlineLocked||!!training?.active()||(!game&&!hasInput);
+}
+$('pgn').addEventListener('input',syncAnalyzeButton);
+$('pgn').addEventListener('change',syncAnalyzeButton);
+function setBusy(v){busy=v;for(const id of ['fetch','load','games','user','depth'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);}
 function pvToSan(fen,pvUci,limit=8){
  const c=new Chess(fen),out=[];
  for(const u of (pvUci||[]).slice(0,limit)){
@@ -192,7 +198,13 @@ function formatSanLine(items){
  return items.map((m,i)=>(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'... ':'')+m.san).join(' ');
 }
 $('analyze').onclick=async()=>{
- if(busy||onlineLocked||!game||training?.active()||importing)return;
+ if(busy||onlineLocked||training?.active()||importing)return;
+ const rawInput=normalizePgn($('pgn')?.value||'');
+ if((!game||(rawInput&&rawInput!==lastLoadedInput))&&rawInput&&gameShare){
+  const ok=await gameShare.loadInput();
+  if(!ok||!game)return;
+ }
+ if(!game)return;
  const id=++runId,depth=Number($('depth').value);analysisDepth=depth;
  // Single-position (FEN) analysis mode when no moves are present.
  if(!moves.length){
@@ -704,7 +716,7 @@ if($('libraryCoachNote'))$('libraryCoachNote').hidden=true;
 if($('libraryBack'))$('libraryBack').hidden=false;
 let accountStatus=null;
 try{const nick=localStorage.getItem('jc-profile-nick');if(/^[a-zA-Z0-9_-]{1,40}$/.test(nick||''))$('user').value=nick;}catch{}
-const dashboard=initProfileDashboard({Chess,getUser:()=>$('user').value.trim(),setUser:nick=>{if(busy||importing||training?.active())return false;$('user').value=nick;imported=[];$('games').hidden=true;$('review').hidden=true;game=null;pgn='';historical=null;results=[];clearExplore();openReviewBoard(false);$('analyze').disabled=true;try{localStorage.setItem('jc-profile-nick',nick);}catch{}refreshProfile();document.dispatchEvent(new CustomEvent('jc-profile-user',{detail:nick}));return true;},openGame:text=>{if(busy||importing||training?.active())return false;navigation.show('review');if(!load(text))return false;$('games').hidden=true;openReviewBoard(true);return true;},canSync:()=>!busy&&!importing&&!training?.active()});
+const dashboard=initProfileDashboard({Chess,getUser:()=>$('user').value.trim(),setUser:nick=>{if(busy||importing||training?.active())return false;$('user').value=nick;imported=[];$('games').hidden=true;$('review').hidden=true;game=null;pgn='';lastLoadedInput='';historical=null;results=[];clearExplore();openReviewBoard(false);syncAnalyzeButton();try{localStorage.setItem('jc-profile-nick',nick);}catch{}refreshProfile();document.dispatchEvent(new CustomEvent('jc-profile-user',{detail:nick}));return true;},openGame:text=>{if(busy||importing||training?.active())return false;navigation.show('review');if(!load(text))return false;$('games').hidden=true;openReviewBoard(true);return true;},canSync:()=>!busy&&!importing&&!training?.active()});
 function readLocal(key){try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows:[];}catch{return [];}}
 function refreshProfile(){
  const user=$('user').value.trim(),nick=user.toLowerCase();
@@ -758,7 +770,7 @@ friendUI=initFriendGame({
  goHome:()=>navigation.show('home'),
  onOpenFriend:()=>navigation.show('friend')
 });
-initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),user:()=>$('user').value,open:text=>{navigation.show('review');return loadText(text);},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
+gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),user:()=>$('user').value,open:text=>{navigation.show('review');const ok=loadText(text);if(ok)lastLoadedInput=normalizePgn($('pgn')?.value||'');return ok;},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
 initStudyLibrary({
  openGame:(pgn,row)=>{if(busy||importing||training?.active()){$('studyLibraryStatus').textContent='Дождись завершения текущей игры или анализа.';return;}navigation.show('review');if(load(pgn,row))openReviewBoard(true);},
  practiceEndgame:theme=>{puzzleUI.selectTheme(theme);navigation.show('puzzles');},
