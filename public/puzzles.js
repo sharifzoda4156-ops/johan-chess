@@ -3,10 +3,10 @@ import {Chess} from './chess.js';
 import {renderBoardView,clearBoardView,replyDelay,decoratePromotionButtons} from './board-view.js';
 import {findKingSquare} from './material.js';
 import {playSound,soundForMove} from './sound.js';
-import {preparePuzzle,advancePuzzle,filterPuzzles,cleanProgress,finishAttempt,buildPuzzleReview} from './puzzle-core.js';
+import {preparePuzzle,advancePuzzle,filterPuzzles,cleanProgress,finishAttempt,buildPuzzleReview,explainWrongMove} from './puzzle-core.js';
 import {normalizeTraining,recordOutcome,summarizeTraining,selectTrainingPuzzle} from './puzzle-training.js';
 import {parseUci} from './training-core.js';
-import {dayKey,shiftDay,dailyOrder,normalizeDaily,completeDaily,dailyStreak,normalizeJourney,journeyLevel,levelCost,rewardJourney,breakJourney,targetSeconds,formatDuration,createPuzzleTimer,dailyPenalty} from './puzzle-journey.js';
+import {dayKey,shiftDay,dailyOrder,normalizeDaily,completeDaily,dailyStreak,normalizeJourney,journeyLevel,journeyTargetRating,levelCost,rewardJourney,breakJourney,targetSeconds,formatDuration,createPuzzleTimer,dailyPenalty} from './puzzle-journey.js';
 let pack=null,loading=null;
 async function loadPack(){if(pack)return pack;if(!loading)loading=fetch('./lichess-puzzles.json').then(r=>{if(!r.ok)throw Error('База задач недоступна');return r.json();}).then(d=>{if(d.license!=='CC0-1.0'||!Array.isArray(d.puzzles)||!d.puzzles.length)throw Error('Некорректная база Lichess');return pack=d.puzzles;}).finally(()=>{loading=null;});return loading;}
 const $=id=>document.getElementById(id),key=(kind,user)=>'jc-lichess-v1-'+kind+':'+String(user||'').trim().toLowerCase();
@@ -17,10 +17,11 @@ export const getPuzzleTraining=user=>summarizeTraining(read('training',user,{}))
 
 function elem(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 export function initPuzzles(getUser){
- let replying=false,puzzle=null,game=null,step=0,selected=null,highlight=null,puzzleHint=null,promotion=[],done=false,assisted=false,user='',progress=cleanProgress(null),lastId=null,training=normalizeTraining(null),storageFailed=false,starting=false,remotePacks=[],excluded=new Set(),visited=new Set(),pendingTheme=false;
- let mode='journey',map=true,active=false,journey=normalizeJourney(null),daily=normalizeDaily(null),date=dayKey(),calendarDay=date,hearts=5,attemptTarget=1100,view='solve',dailyOutcome=null,feedback=null,previousFeedback=null,reviewFrames=[],reviewAt=0,retryPractice=false;
+ let replying=false,puzzle=null,game=null,step=0,selected=null,highlight=null,puzzleHint=null,wrongAttempt=null,promotion=[],done=false,assisted=false,user='',progress=cleanProgress(null),lastId=null,training=normalizeTraining(null),storageFailed=false,starting=false,remotePacks=[],excluded=new Set(),visited=new Set(),pendingTheme=false;
+ let mode='journey',map=true,active=false,journey=normalizeJourney(null),daily=normalizeDaily(null),date=dayKey(),calendarDay=date,hearts=5,attemptTarget=600,view='solve',dailyOutcome=null,feedback=null,previousFeedback=null,reviewFrames=[],reviewAt=0,retryPractice=false;
  const timer=createPuzzleTimer(),modes={journey:'modeJourney',daily:'modeDaily',classic:'modeClassic'};
  const status=(s,cls='')=>{$('puzzleStatus').textContent=s;$('puzzleStatus').className=cls;};
+ const setBannerState=state=>{const b=document.querySelector('#puzzleWorkspace .puzzle-coach-banner');if(b){b.classList.toggle('is-wrong',state==='wrong');b.classList.toggle('is-correct',state==='correct');}};
  const userNow=()=>String(getUser()||'').trim().toLowerCase();
  function saveMode(kind,state){if(!write(kind,user,state))storageFailed=true;}
  function refreshClock(){const text=formatDuration(timer.seconds());if($('puzzleElapsed').textContent!==text)$('puzzleElapsed').textContent=text;}
@@ -52,7 +53,7 @@ export function initPuzzles(getUser){
   $('journeyProgressLabel').textContent=l.maxed?'Максимальный ранг':l.progress+' / '+l.cost+' XP';
   $('journeySeries').textContent='Серия: '+journey.streak+' · рекорд '+journey.bestStreak;
   $('journeyQuest').textContent='Сегодня: '+Math.min(3,journey.records.filter(r=>r.day===today).length)+'/3';
-  $('journeySessionXP').textContent=journey.xp.toLocaleString('ru-RU')+' XP';$('journeySessionLevel').textContent='Ур. '+l.position+'/20';if(mode==='journey')$('sessionKicker').textContent='РАНГ · '+l.name.toUpperCase();$('journeyRun').textContent='↗ '+journey.streak;$('sessionProgress').max=l.cost;$('sessionProgress').value=l.progress;
+  $('journeySessionXP').textContent=journey.xp.toLocaleString('ru-RU')+' XP';$('journeySessionLevel').textContent=l.maxed?'MAX':'Ур. '+l.position+' · '+l.progress+'/'+l.cost;if(mode==='journey')$('sessionKicker').textContent='РАНГ · '+l.name.toUpperCase();$('journeyRun').textContent=journey.streak?'🔥 '+journey.streak:'';$('sessionProgress').max=l.cost;$('sessionProgress').value=l.progress;
   if(!$('journeyMap').hidden){
    const path=$('journeyPath'),key=l.rank+':'+l.position+':'+l.maxed;
    if(path.dataset.level!==key){
@@ -105,15 +106,33 @@ export function initPuzzles(getUser){
  function unseen(p){return p&&(mode==='journey'?!journey.records.some(r=>r.id===p.id):!progress.solved.includes(p.id)&&!training.records.some(r=>r.id===p.id));}
  function validPick(){const list=all();let next=pick(list);while(next&&list.length){const p=preparePuzzle(next,Chess);if(p)return p;list.splice(list.indexOf(next),1);next=pick(list);}return null;}
  function record(outcome){if(!puzzle||mode==='daily')return;training=recordOutcome(training,puzzle,outcome,progress.solved);if(!write('training',user,training))storageFailed=true;document.dispatchEvent(new CustomEvent('jc-puzzle-progress'));}
+ function journeyPickFrom(list){
+  const target=journeyTargetRating(journey.xp);
+  const rewarded=new Set(journey.records.map(r=>r.id)),fresh=list.filter(p=>!rewarded.has(p.id)&&p.id!==lastId);
+  const pool=fresh.length?fresh:list.filter(p=>!rewarded.has(p.id));
+  const candidates=pool.length?pool:list;
+  if(!candidates.length)return null;
+  // Pick closest puzzle to the user's current Journey level rating (600 at Pawn 1/20 -> 2600 at Legend).
+  return candidates.reduce((best,p)=>Math.abs(p.rating-target)<Math.abs(best.rating-target)?p:best);
+ }
  function pick(list){
-  if(mode==='journey'){
-   const rewarded=new Set(journey.records.map(r=>r.id)),fresh=list.filter(p=>!rewarded.has(p.id)&&p.id!==lastId);
-   if(fresh.length)return selectTrainingPuzzle(fresh,training,progress.solved,lastId,true);
-   const single=list.filter(p=>!rewarded.has(p.id));if(single.length)return selectTrainingPuzzle(single,training,progress.solved,lastId,true);
-  }
-  return selectTrainingPuzzle(list,training,progress.solved,lastId,mode==='journey'||$('puzzleBand').value==='adaptive');
+  if(mode==='journey')return journeyPickFrom(list);
+  return selectTrainingPuzzle(list,training,progress.solved,lastId,$('puzzleBand').value==='adaptive');
  }
  function save(){if(!write('progress',user,progress)){storageFailed=true;return false;}document.dispatchEvent(new CustomEvent('jc-puzzle-progress'));return true;}
+ function clearWrongAttempt(){
+  if(!wrongAttempt)return;
+  wrongAttempt=null;feedback=null;highlight=null;selected=null;
+  setBannerState('');
+  $('puzzleNext').classList.remove('puzzle-retry-danger');
+  if(!done&&game){
+   $('puzzleTurn').textContent=game.turn()==='w'?'Ход белых':'Ход чёрных';
+   status('Попробуй другой ход.');
+   $('puzzleNext').disabled=mode==='daily';
+   $('puzzleNext').textContent=mode==='daily'?'Решай задачу':'Пропустить';
+  }
+  draw();
+ }
  function draw(animateMoves=[]){
   const board=$('puzzleBoard');
   $('puzzleArea').hidden=!game;
@@ -123,26 +142,29 @@ export function initPuzzles(getUser){
   $('puzzleReveal').hidden=done||mode==='daily';
   $('puzzleRetry').hidden=!game||!done;
   $('puzzleReviewOpen').hidden=!game||!done;
-  $('puzzleNext').hidden=mode==='daily'&&!!game&&!done;
+  $('puzzleNext').hidden=mode==='daily'&&!!game&&!done&&!wrongAttempt;
   if(promotion.length&&game)decoratePromotionButtons($('puzzlePromotion'),game.turn(),'puzzle-promote-');
   $('puzzlePromotion').hidden=!promotion.length;
   if(!game){clearBoardView(board);previousFeedback=null;return;}
-  const rows=game.board(),checkSquare=game.isCheck()?findKingSquare(rows,game.turn()):null;
-  const targets=selected&&!done&&!promotion.length?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
-  const activeHint=!done&&puzzleHint&&puzzleHint.stepIndex===step?puzzleHint:null;
+  const displayGame=wrongAttempt?wrongAttempt.afterGame:game;
+  const rows=displayGame.board(),checkSquare=displayGame.isCheck()?findKingSquare(rows,displayGame.turn()):null;
+  const targets=!wrongAttempt&&selected&&!done&&!promotion.length?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+  const activeHint=!wrongAttempt&&!done&&puzzleHint&&puzzleHint.stepIndex===step?puzzleHint:null;
   const hintSquare=activeHint?activeHint.from:null;
   const hintTarget=activeHint&&activeHint.stage>=2?activeHint.to:null;
-  const arrows=activeHint&&activeHint.stage>=2?[{from:activeHint.from,to:activeHint.to,brush:'hint'}]:[];
-  renderBoardView(board,{rows,flip:puzzle.color==='b',interactive:true,disabled:starting||done||replying||!!promotion.length,onClick:click,onDrop:drop,selected,targets,marked:highlight||[],markClass:'puzzle-mark',checkSquare,hintSquare,hintTarget,arrows,animateMoves});
+  const arrows=wrongAttempt?.info?.arrow?[wrongAttempt.info.arrow]:activeHint&&activeHint.stage>=2?[{from:activeHint.from,to:activeHint.to,brush:'hint'}]:[];
+  const badge=wrongAttempt?{square:wrongAttempt.move.to,symbol:'✕',kind:'blunder'}:feedback?.kind==='correct'?{square:feedback.square,symbol:'✓',kind:'best'}:null;
+  const marked=wrongAttempt?[wrongAttempt.move.from,wrongAttempt.move.to]:(highlight||[]);
+  const markClass=wrongAttempt?'puzzle-wrong-mark':'puzzle-mark';
+  renderBoardView(board,{rows,flip:puzzle.color==='b',interactive:true,disabled:starting||done||replying||!!promotion.length,onClick:click,onDrop:drop,selected:wrongAttempt?null:selected,targets,marked,markClass,checkSquare,hintSquare,hintTarget,arrows,badge,animateMoves});
   if(previousFeedback)board.querySelector('[data-square="'+previousFeedback+'"]')?.removeAttribute('data-feedback');
-  if(feedback)board.querySelector('[data-square="'+feedback.square+'"]')?.setAttribute('data-feedback',feedback.kind);
-  previousFeedback=feedback?.square||null;
+  previousFeedback=null;
  }
  async function start({reset=false}={}){
-  if(starting||replying)return;starting=true;pendingTheme=false;timer.pause();const wasPractice=retryPractice;view='solve';dailyOutcome=null;feedback=null;puzzleHint=null;retryPractice=false;$('journeyDelta').textContent='';$('dailyShareText').hidden=true;
+  if(starting||replying)return;starting=true;pendingTheme=false;timer.pause();const wasPractice=retryPractice;view='solve';dailyOutcome=null;feedback=null;puzzleHint=null;wrongAttempt=null;retryPractice=false;$('journeyDelta').textContent='';$('dailyShareText').hidden=true;setBannerState('');$('puzzleNext').classList.remove('puzzle-retry-danger');
   $('puzzleNext').disabled=$('puzzleTheme').disabled=$('puzzleBand').disabled=true;
   if(!reset&&puzzle&&!done&&mode!=='daily'&&!wasPractice){record('skipped');progress={...progress,streak:0};save();if(mode==='journey'){journey=breakJourney(journey);saveMode('journey',journey);}}
-  puzzle=null;game=null;step=0;selected=null;highlight=null;promotion=[];done=false;assisted=false;hearts=5;timer.reset();attemptTarget=training.target;
+  puzzle=null;game=null;step=0;selected=null;highlight=null;promotion=[];done=false;assisted=false;hearts=5;timer.reset();attemptTarget=mode==='journey'?journeyTargetRating(journey.xp):training.target;
   $('journeyReward').hidden=true;$('puzzleTitle').textContent='';$('puzzleTurn').textContent='Загрузка';status('Подготавливаю задачу…');modeControls();stats();
   let notice='';
   if(mode==='daily'){
@@ -153,9 +175,9 @@ export function initPuzzles(getUser){
   draw();
   try{
    const adaptive=mode==='journey'||$('puzzleBand').value==='adaptive';
-   if(mode!=='daily'&&(!unseen(puzzle)||(adaptive&&Math.abs(puzzle.rating-training.target)>200))){
+   if(mode!=='daily'&&(!unseen(puzzle)||(adaptive&&Math.abs(puzzle.rating-attemptTarget)>200))){
     status('Подгружаю задачи Lichess с GitHub…');
-    const extra=await loadMorePuzzles({theme:mode==='journey'?'all':$('puzzleTheme').value,band:mode==='journey'?'adaptive':$('puzzleBand').value,target:training.target,excluded,seen:visited});
+    const extra=await loadMorePuzzles({theme:mode==='journey'?'all':$('puzzleTheme').value,band:mode==='journey'?'adaptive':$('puzzleBand').value,target:attemptTarget,excluded,seen:visited});
     if(extra){visited.add(extra.key);write('visited',user,[...visited].slice(-20000));remotePacks=[...remotePacks,extra].slice(-4);excluded=new Set(remotePacks.map(p=>p.key));if(!extra.persisted)notice=' · пакет не сохранён в офлайн-кэш';puzzle=validPick();}
    }
   }catch(e){notice=' · GitHub недоступен, используем локальные задачи';}
@@ -168,51 +190,70 @@ export function initPuzzles(getUser){
   $('puzzleTitle').textContent='Lichess #'+puzzle.id+' · '+puzzle.rating;
   $('puzzleTurn').textContent=game.turn()==='w'?'Ход белых':'Ход чёрных';
   $('puzzleExplanation').textContent='';
-  status('Найди решение'+notice+'.');draw();syncTimer();stats();
+  status('Найди лучший ход'+notice+'.');draw();syncTimer();stats();
  }
  function finish(reveal=false,animateMoves=[]){
   if(done||!game)return;
-  done=true;selected=null;promotion=[];puzzleHint=null;timer.pause();refreshClock();
+  done=true;selected=null;promotion=[];puzzleHint=null;wrongAttempt=null;timer.pause();refreshClock();
+  $('puzzleNext').classList.remove('puzzle-retry-danger');
+  setBannerState(reveal?'':'correct');
   if(mode==='daily'){
    if(!reveal){daily=completeDaily(daily,date,{id:puzzle.id,seconds:timer.seconds(),hearts});saveMode('daily',daily);status('Задача дня решена!','puzzle-success');dailyOutcome='solved';}
    else{status('Решение показано · серия не засчитана');dailyOutcome='failed';}
   }else if(retryPractice){status(reveal?'Решение показано':'Тренировочный повтор завершён',reveal?'':'puzzle-success');}
-  else if(!reveal){record(assisted?'assisted':'clean');progress=finishAttempt(progress,puzzle.id,assisted);status(save()?(assisted?'Верно! Решено с помощью.':'Верно! С первого раза.'):'Верно! Не удалось сохранить прогресс.','puzzle-success');}
-  else{record('assisted');progress={...progress,streak:0};save();status('Решение показано · не засчитано','');}
+  else if(!reveal){record(assisted?'assisted':'clean');progress=finishAttempt(progress,puzzle.id,assisted);status(save()?(assisted?'Верно! Решено после ошибки.':'Верно! С первого раза.'):'Верно! Не удалось сохранить прогресс.','puzzle-success');}
+  else{record('assisted');progress={...progress,streak:0};save();status('Решение показано · без XP','');}
   if(mode==='journey'){
-   const result=rewardJourney(journey,puzzle,{day:dayKey(),seconds:timer.seconds(),target:attemptTarget,clean:!reveal&&!assisted,practice:retryPractice});journey=result.state;saveMode('journey',journey);
-   const r=result.reward;const details=r?[['База',r.base],['Скорость',r.speed],['Серия',r.series],['Дневной бонус',r.daily],['Рекорд',r.record],['Рубеж',r.milestone]].filter(x=>x[1]>0).map(x=>x[0]+' +'+x[1]).join(' · '):'';
+   const result=rewardJourney(journey,puzzle,{day:dayKey(),seconds:timer.seconds(),target:attemptTarget,clean:!reveal&&!assisted,solved:!reveal,practice:retryPractice});journey=result.state;saveMode('journey',journey);
+   const r=result.reward;
+   const details=r?(r.assisted?'Решено с попытки +'+r.points:[['База',r.base],['Скорость',r.speed],['Серия',r.series],['Дневной бонус',r.daily],['Рекорд',r.record],['Рубеж',r.milestone]].filter(x=>x[1]>0).map(x=>x[0]+' +'+x[1]).join(' · ')):'';
    $('journeyDelta').textContent=r?'+'+r.points:'';
-   $('journeyReward').textContent=r?'+'+r.points+' XP · '+formatDuration(timer.seconds())+' · '+details:'0 XP · '+formatDuration(timer.seconds())+(retryPractice?' · тренировочный повтор':reveal||assisted?' · нужна чистая попытка':' · эта задача уже принесла очки');$('journeyReward').hidden=false;
+   $('journeyReward').textContent=r?'+'+r.points+' XP · '+formatDuration(timer.seconds())+' · '+details:'0 XP · '+formatDuration(timer.seconds())+(retryPractice?' · тренировочный повтор':reveal?' · решение показано':' · эта задача уже принесла очки');$('journeyReward').hidden=false;
   }
   $('puzzleExplanation').textContent='Вариант из базы Lichess: '+puzzle.line.join(' ')+' · lichess.org/training/'+puzzle.id;
   $('puzzleNext').disabled=false;$('puzzleNext').textContent='Далее';$('puzzleTurn').textContent=reveal?'Решение':!assisted?'Отличный ход!':'Задача решена';draw(animateMoves);stats();if(mode==='daily')showDailyResult();
  }
  function tryMove(m,via='tap'){
   if(done||replying||!game)return;
-  promotion=[];selected=null;highlight=null;puzzleHint=null;
+  promotion=[];selected=null;highlight=null;puzzleHint=null;wrongAttempt=null;setBannerState('');$('puzzleNext').classList.remove('puzzle-retry-danger');
   const next=advancePuzzle(puzzle,game,step,m,Chess);
-  if(next){feedback={square:next.played.to,kind:'correct'};const playedAnim={...next.played,dragged:via==='drag'};const applyReply=animation=>{game=next.game;step=next.index;const last=next.reply||next.played;highlight=[last.from,last.to];if(next.done){playSound('end');finish(false,animation);return;}if(next.reply)playSound(soundForMove(next.reply,game));status('Верно! Соперник ответил '+next.reply.san+'. Продолжай.','puzzle-success');draw(animation);syncTimer();};
-   if(next.reply&&replyDelay()>0){const current=puzzle,intermediate=new Chess(next.played.after);game=intermediate;replying=true;highlight=[next.played.from,next.played.to];$('puzzleNext').disabled=true;status('Верно! Ответ соперника…','puzzle-success');playSound(soundForMove(next.played,intermediate));draw([playedAnim]);syncTimer();setTimeout(()=>{if(puzzle!==current||game!==intermediate)return;replying=false;if(userNow()!==user){enter();return;}$('puzzleNext').disabled=mode==='daily';applyReply(active?[next.reply]:[]);},replyDelay());}
+  if(next){feedback={square:next.played.to,kind:'correct'};const playedAnim={...next.played,dragged:via==='drag'};const applyReply=animation=>{game=next.game;step=next.index;const last=next.reply||next.played;highlight=[last.from,last.to];if(next.done){playSound('end');finish(false,animation);return;}if(next.reply)playSound(soundForMove(next.reply,game));setBannerState('correct');$('puzzleTurn').textContent='Верно!';status('Соперник ответил '+next.reply.san+'. Продолжай.','puzzle-success');draw(animation);syncTimer();};
+   if(next.reply&&replyDelay()>0){const current=puzzle,intermediate=new Chess(next.played.after);game=intermediate;replying=true;highlight=[next.played.from,next.played.to];$('puzzleNext').disabled=true;setBannerState('correct');$('puzzleTurn').textContent='Верно!';status('Ответ соперника…','puzzle-success');playSound(soundForMove(next.played,intermediate));draw([playedAnim]);syncTimer();setTimeout(()=>{if(puzzle!==current||game!==intermediate)return;replying=false;if(userNow()!==user){enter();return;}$('puzzleNext').disabled=mode==='daily';applyReply(active?[next.reply]:[]);},replyDelay());}
    else{playSound(soundForMove(next.played,next.game));applyReply([playedAnim,...(next.reply?[next.reply]:[])]);}return;}
   playSound('illegal');assisted=true;feedback={square:m.to,kind:'wrong'};penalty();
   if(mode==='daily'&&hearts===0){failDaily();return;}
-  status('Не совпадает с решением Lichess. Попробуй ещё раз.','puzzle-wrong');draw();stats();
+  const afterGame=new Chess(game.fen());
+  const playedWrong=afterGame.move({from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{})});
+  const info=explainWrongMove(afterGame,playedWrong||m,Chess);
+  wrongAttempt={move:playedWrong||m,afterGame,info};
+  setBannerState('wrong');
+  $('puzzleTurn').textContent='✕ '+info.title;
+  status(info.detail,'puzzle-wrong');
+  $('puzzleNext').hidden=false;$('puzzleNext').disabled=false;$('puzzleNext').textContent='Снова';$('puzzleNext').classList.add('puzzle-retry-danger');
+  draw([{...(playedWrong||m),dragged:via==='drag'}]);stats();
  }
  function drop(from,to){
   if(done||replying||!game||promotion.length)return;
+  if(wrongAttempt)clearWrongAttempt();
   const moves=game.moves({square:from,verbose:true}).filter(m=>m.to===to);
   if(moves.length>1){promotion=moves;draw();return;}
   if(moves.length===1){tryMove(moves[0],'drag');return;}
  }
  function click(sq){
   if(done||replying||!game||promotion.length)return;
+  if(wrongAttempt){
+   const prevSq=wrongAttempt.move.to;
+   clearWrongAttempt();
+   const p=game.get(sq);
+   if(p?.color===game.turn()&&sq!==prevSq){selected=sq;draw();}
+   return;
+  }
   if(selected){
    const moves=game.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
    if(moves.length>1){promotion=moves;draw();return;}
    if(moves.length===1){tryMove(moves[0],'tap');return;}
   }
-  feedback=null;const p=game.get(sq);selected=p?.color===game.turn()&&selected!==sq?sq:null;highlight=null;draw();
+  feedback=null;setBannerState('');const p=game.get(sq);selected=p?.color===game.turn()&&selected!==sq?sq:null;highlight=null;draw();
  }
  function penalty(){
   if(mode==='daily'){hearts=dailyPenalty(hearts);return;}
@@ -223,7 +264,7 @@ export function initPuzzles(getUser){
  function abandon(){
   replying=false;timer.pause();
   if(mode==='journey'&&puzzle&&!done&&!retryPractice){journey=breakJourney(journey);saveMode('journey',journey);record('skipped');progress={...progress,streak:0};save();}
-  puzzle=null;game=null;promotion=[];selected=null;puzzleHint=null;done=false;lastId=null;view='solve';dailyOutcome=null;feedback=null;draw();
+  puzzle=null;game=null;promotion=[];selected=null;puzzleHint=null;wrongAttempt=null;done=false;lastId=null;view='solve';dailyOutcome=null;feedback=null;setBannerState('');$('puzzleNext').classList.remove('puzzle-retry-danger');draw();
  }
  function switchMode(next){
   if(starting||replying||next===mode)return;
@@ -235,10 +276,11 @@ export function initPuzzles(getUser){
  $('journeyStart').onclick=$('dailyStart').onclick=$('classicStart').onclick=openSession;
  $('journeyBack').onclick=backToMenu;
  $('puzzleArchive').onclick=()=>{map=true;modeControls();stats();};
- $('puzzleNext').onclick=()=>start({reset:mode==='daily'});
+ $('puzzleNext').onclick=()=>{if(wrongAttempt){clearWrongAttempt();return;}start({reset:mode==='daily'});};
  $('puzzleTheme').onchange=$('puzzleBand').onchange=()=>{if(puzzle)abandon();lastId=null;modeControls();stats();};
  $('puzzleHint').onclick=()=>{
   if(done||replying||!game||!puzzle?.solution?.[step])return;
+  if(wrongAttempt)clearWrongAttempt();
   const sol=puzzle.solution[step],from=sol.slice(0,2),to=sol.slice(2,4);
   if(puzzleHint&&puzzleHint.stepIndex===step&&puzzleHint.stage===1){
    puzzleHint={stepIndex:step,from,to,stage:2};
@@ -254,12 +296,12 @@ export function initPuzzles(getUser){
   status('Подсказка: начни с подсвеченной фигуры (нажми ещё раз для хода).');
   draw();stats();
  };
- $('puzzleReveal').onclick=()=>{if(done||replying||!game)return;puzzleHint=null;while(step<puzzle.solution.length){const m=game.move(parseUci(puzzle.solution[step++]));highlight=[m.from,m.to];}finish(true);};
+ $('puzzleReveal').onclick=()=>{if(done||replying||!game)return;wrongAttempt=null;puzzleHint=null;setBannerState('');$('puzzleNext').classList.remove('puzzle-retry-danger');while(step<puzzle.solution.length){const m=game.move(parseUci(puzzle.solution[step++]));highlight=[m.from,m.to];}finish(true);};
  for(const type of ['q','r','b','n'])$('puzzle-promote-'+type).onclick=()=>{const m=promotion.find(x=>x.promotion===type);if(m)tryMove(m);};
  $('puzzle-promote-cancel').onclick=()=>{promotion=[];draw();};
  function failDaily(){
   if(done||!game||mode!=='daily')return;
-  done=true;selected=null;promotion=[];puzzleHint=null;timer.pause();dailyOutcome='failed';status('Попытки закончились. Разбери решение и попробуй снова.','puzzle-wrong');
+  done=true;selected=null;promotion=[];puzzleHint=null;wrongAttempt=null;timer.pause();dailyOutcome='failed';setBannerState('wrong');$('puzzleNext').classList.remove('puzzle-retry-danger');status('Попытки закончились. Разбери решение и попробуй снова.','puzzle-wrong');
   draw();stats();showDailyResult();
  }
  function showDailyResult(){
@@ -276,10 +318,10 @@ export function initPuzzles(getUser){
  }
  function retryCurrent(){
   if(starting||replying||!puzzle)return;
-  view='solve';dailyOutcome=null;feedback=null;game=new Chess(puzzle.startFen);step=0;selected=null;highlight=null;promotion=[];done=false;hearts=5;
-  retryPractice=mode==='journey';assisted=retryPractice;timer.reset();attemptTarget=training.target;
+  view='solve';dailyOutcome=null;feedback=null;wrongAttempt=null;setBannerState('');$('puzzleNext').classList.remove('puzzle-retry-danger');game=new Chess(puzzle.startFen);step=0;selected=null;highlight=null;promotion=[];done=false;hearts=5;
+  retryPractice=mode==='journey';assisted=retryPractice;timer.reset();attemptTarget=mode==='journey'?journeyTargetRating(journey.xp):training.target;
   $('journeyDelta').textContent='';$('journeyReward').hidden=true;$('puzzleExplanation').textContent='';$('puzzleNext').disabled=mode==='daily';$('puzzleNext').textContent=mode==='daily'?'Решай задачу':'Пропустить';
-  $('puzzleTurn').textContent=game.turn()==='w'?'Ход белых':'Ход чёрных';status(retryPractice?'Тренировочный повтор · без XP':'Найди решение.');
+  $('puzzleTurn').textContent=game.turn()==='w'?'Ход белых':'Ход чёрных';status(retryPractice?'Тренировочный повтор · без XP':'Найди лучший ход.');
   modeControls();draw();stats();syncTimer();if(active)window.scrollTo(0,0);
  }
  function drawReview(animate=false){
