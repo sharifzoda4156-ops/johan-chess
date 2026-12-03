@@ -105,3 +105,14 @@ test('fallback cannot manufacture evidence or bypass verification',async()=>{
   await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request}),/Не удалось проверить/);
   await assert.rejects(runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:()=>'[[pv:999]]',request}),/Не удалось проверить/);
 });
+test('standalone FEN slot registers verified Stockfish PV and provides clean fallback without completed game',async()=>{
+  const fen='1r1r2k1/p4p1p/1p2p1p1/8/5P2/1Pb2BP1/P4P1P/1K1R3R w - - 0 21';
+  const v=createAnswerVerifier({game:null,fens:[fen],extraSlots:[0],Chess});
+  const rec=v.record('stockfish_move',{ok:true,data:{ply:0,fen,pvSan:['Rxd8+','Rxd8','Rd1'],bestSan:'Rxd8+',depth:12}});
+  assert.equal(rec.data.lineRef,'[[pv:0]]');
+  assert.deepEqual(v.verify('Главная идея здесь — [[pv:0]].'),{ok:true,answer:'Главная идея здесь — 21. Rxd8+ Rxd8 22. Rd1.'});
+  // Fallback returns exact Stockfish line instead of failing if model writes raw notation
+  const out=await runCoachAgent({messages:[],verifyAnswer:v.verify,fallbackAnswer:v.fallback,request:async()=>({choices:[{message:{content:'Играй Rxd8+'}}]})});
+  assert.equal(out.degraded,true);
+  assert.match(out.answer,/Проверенная линия Stockfish для позиции \(глубина 12\): 21\. Rxd8\+ Rxd8 22\. Rd1\./);
+});

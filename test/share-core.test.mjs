@@ -6,13 +6,22 @@ test('shared URL normalization is restricted to public game IDs',()=>{
  for(const u of ['https://lichess.org.evil.com/AbCd1234','https://lichess.org@evil.com/AbCd1234','http://lichess.org/AbCd1234','https://chess.com/game/live/abc','https://lichess.org/study/AbCd1234'])assert.throws(()=>sharedInput(u));
  assert.equal(sharedInput('[Site "https://lichess.org/AbCd1234"]\n'+pgn).type,'pgn');
 });
-test('FEN positions (6-field, 4-field, FEN: prefix) are recognized cleanly by parseFenInput and sharedInput',()=>{
+test('FEN positions (1-6 fields, quotes, [FEN "..."], FEN: prefix, and editor URLs) are recognized cleanly',()=>{
  const fen6='r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
  assert.equal(parseFenInput(fen6),fen6);
  assert.deepEqual(sharedInput('FEN: '+fen6),{type:'fen',text:fen6});
+ assert.deepEqual(sharedInput(`[FEN "${fen6}"]`),{type:'fen',text:fen6});
+ assert.equal(parseFenInput(`"${fen6}"`),fen6);
  const fen4='8/8/8/8/8/5k2/4p3/4K3 w - -';
  assert.equal(parseFenInput(fen4),fen4+' 0 1');
  assert.deepEqual(sharedInput(fen4),{type:'fen',text:fen4+' 0 1'});
+ // Board-only (1-field), 2-field, and fullmove=0 FENs
+ assert.equal(parseFenInput('8/8/8/8/8/5k2/4p3/4K3'),'8/8/8/8/8/5k2/4p3/4K3 w - - 0 1');
+ assert.equal(parseFenInput('8/8/8/8/8/5k2/4p3/4K3 b'),'8/8/8/8/8/5k2/4p3/4K3 b - - 0 1');
+ assert.equal(parseFenInput('8/8/8/8/8/5k2/4p3/4K3 w - - 0 0'),'8/8/8/8/8/5k2/4p3/4K3 w - - 0 1');
+ // Lichess editor & Chess.com analysis ?fen= URLs
+ assert.equal(parseFenInput('https://lichess.org/editor/r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R_b_KQkq_-_3_3'),fen6);
+ assert.equal(parseFenInput('https://www.chess.com/analysis?fen='+encodeURIComponent(fen6)),fen6);
  assert.equal(parseFenInput('not a fen'),null);
  assert.equal(parseFenInput('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1'),null);
 });

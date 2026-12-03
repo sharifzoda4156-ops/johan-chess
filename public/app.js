@@ -794,7 +794,7 @@ friendUI=initFriendGame({
  goHome:()=>navigation.show('home'),
  onOpenFriend:()=>navigation.show('friend')
 });
-gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),user:()=>$('user').value,open:text=>{navigation.show('review');const ok=loadText(text);if(ok)lastLoadedInput=normalizePgn($('pgn')?.value||'');return ok;},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
+gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active(),user:()=>$('user').value,open:text=>{navigation.show('review');const ok=loadText(text);if(ok)lastLoadedInput=normalizePgn($('pgn')?.value||'');return ok;},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
 initStudyLibrary({
  openGame:(pgn,row)=>{if(busy||importing||training?.active()){$('studyLibraryStatus').textContent='Дождись завершения текущей игры или анализа.';return;}navigation.show('review');if(load(pgn,row))openReviewBoard(true);},
  practiceEndgame:theme=>{puzzleUI.selectTheme(theme);navigation.show('puzzles');},
