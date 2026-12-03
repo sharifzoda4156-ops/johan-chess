@@ -112,8 +112,9 @@ export function initCoach(provider,options){
    $('aiQuestion').value='';pendingQuestion=question;showHistory();
    const ctx=contextProvider();
    const include=$('aiShare').checked&&!!toolOptions?.canAnalyze();
-   const g=include&&ctx.game&&['1-0','0-1','1/2-1/2'].includes(ctx.game.result)&&Array.isArray(ctx.game.moves)?ctx.game:null;
+   const g=include&&ctx.game&&['1-0','0-1','1/2-1/2'].includes(ctx.game.result)&&Array.isArray(ctx.game.moves)&&ctx.game.moves.length?ctx.game:null;
    const gamePayload=g?{white:g.white,black:g.black,result:g.result,startFen:g.startFen,moves:g.moves,color:g.color}:null;
+   const position=include&&typeof ctx.game?.position==='string'&&ctx.game.position.trim()?ctx.game.position.trim().slice(0,128):null;
    const stats=include?normalizeCoachStats({games:toolOptions?.trainingStats?.(ctx.user),puzzles:getPuzzleTraining(ctx.user)}):null;
    const profile={goal:memory.goal,focus:memory.focus,notes:memory.notes,summary:memory.shareHistory?memory.summary:''};
    const compact=shouldCompact(memory,history),previous=coachHistory(memory,history),memoryAllowed=memory.shareHistory;
@@ -129,7 +130,7 @@ export function initCoach(provider,options){
    const ticker=setInterval(updateLiveStatus,1000);
    let result;
    try{
-    result=await askCoach({question,history:previous.map(m=>({role:m.role,content:m.content})),game:gamePayload,profile,stats,memoryUpdate:compact&&memoryAllowed},{token:requestToken,onStatus:s=>{stage=s;updateLiveStatus();},isCancelled:()=>!!toolOptions?.onlineLocked?.()});
+    result=await askCoach({question,history:previous.map(m=>({role:m.role,content:m.content})),game:gamePayload,...(position?{position}:{}),profile,stats,memoryUpdate:compact&&memoryAllowed},{token:requestToken,onStatus:s=>{stage=s;updateLiveStatus();},isCancelled:()=>!!toolOptions?.onlineLocked?.()});
    }catch(e){
     if(!$('aiQuestion').value)$('aiQuestion').value=question;
     throw e;

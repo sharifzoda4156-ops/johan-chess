@@ -34,7 +34,8 @@ export function initGameShare({Chess,canUse,open,user,exportPgn,notice}){
  }
 
  async function process(raw,item){
-  if(processing||!canUse())return false;
+  if(processing)return false;
+  if(!canUse()){say('Дождись завершения текущей партии или анализа.');return false;}
   processing=true;$('load').disabled=true;
   try{
    if(!item||opened!==item){await importValue(raw,Boolean(item));if(item)opened=item;}

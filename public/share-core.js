@@ -1,22 +1,52 @@
 import {normalizePgn,splitPgn} from './pgn.js';
 
 const FEN_BOARD=/^(?:[pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8}$/;
-export function parseFenInput(raw){
- const cleaned=normalizePgn(raw).replace(/^fen\s*:\s*/i,'').trim();
- if(!cleaned||cleaned.includes('\n')||cleaned.length>128)return null;
+function normalizeFenFields(rawText){
+ const cleaned=String(rawText||'')
+  .replace(/^\s*\[\s*FEN\s+"([^"]+)"\s*\]\s*$/i,'$1')
+  .replace(/^fen\s*[:=]?\s*/i,'')
+  .replace(/^["'`«“]+|["'`»”.,;]+$/g,'')
+  .trim();
+ if(!cleaned||cleaned.includes('\n')||cleaned.length>140)return null;
  const parts=cleaned.split(/\s+/);
- if(parts.length!==4&&parts.length!==6)return null;
- if(!FEN_BOARD.test(parts[0])||!/^[wb]$/.test(parts[1])||!/^(?:-|[KQkq]{1,4})$/.test(parts[2])||!/^(?:-|[a-h][36])$/.test(parts[3]))return null;
- if(parts.length===6&&(!/^\d{1,3}$/.test(parts[4])||!/^[1-9]\d{0,3}$/.test(parts[5])))return null;
- return parts.length===4?`${parts.join(' ')} 0 1`:parts.join(' ');
+ if(parts.length<1||parts.length>6)return null;
+ if(!FEN_BOARD.test(parts[0]))return null;
+ const side=parts[1]||'w';
+ const castle=parts[2]||'-';
+ const ep=parts[3]||'-';
+ const half=parts[4]??'0';
+ const fullRaw=parts[5]??'1';
+ const full=fullRaw==='0'?'1':fullRaw;
+ if(!/^[wb]$/.test(side)||!/^(?:-|[KQkq]{1,4})$/.test(castle)||!/^(?:-|[a-h][36])$/.test(ep))return null;
+ if(!/^\d{1,3}$/.test(half)||!/^[1-9]\d{0,3}$/.test(full))return null;
+ return `${parts[0]} ${side} ${castle} ${ep} ${half} ${full}`;
+}
+export function parseFenInput(raw){
+ const text=normalizePgn(raw);
+ if(!text||text.length>512)return null;
+ const direct=normalizeFenFields(text);
+ if(direct)return direct;
+ // Support Lichess editor URLs (/editor/<fen>) and Chess.com/Lichess ?fen=... URLs
+ if(/^https?:\/\/\S+$/i.test(text)){
+  try{
+   const u=new URL(text);
+   const qFen=u.searchParams.get('fen');
+   if(qFen){const parsed=normalizeFenFields(decodeURIComponent(qFen).replace(/_/g,' '));if(parsed)return parsed;}
+   if(u.hostname==='lichess.org'||u.hostname.endsWith('.lichess.org')){
+    const m=u.pathname.match(/^\/(?:editor|analysis)(?:\/standard)?\/(.+)$/);
+    if(m){const parsed=normalizeFenFields(decodeURIComponent(m[1]).replace(/_/g,' '));if(parsed)return parsed;}
+   }
+  }catch{}
+ }
+ return null;
 }
 
 export function sharedInput(raw){
  const text=normalizePgn(raw);if(!text||text.length>1024*1024)throw Error('Пустые или слишком большие данные');
- // Prefer PGN: do not mistake a URL in a Site/Link header for a shared link.
- if(/^\s*\[[A-Za-z0-9_]+\s+"/m.test(text)||/^\s*1\.(?:\.\.)?\s*\S/m.test(text))return {type:'pgn',text};
  const fen=parseFenInput(text);
  if(fen)return {type:'fen',text:fen};
+ // Prefer PGN: do not mistake a URL in a Site/Link header for a shared link.
+ if(/^\s*\[[A-Za-z0-9_]+\s+"/m.test(text)||/^\s*1\.(?:\.\.)?\s*\S/m.test(text))return {type:'pgn',text};
  const urls=text.match(/https?:\/\/[^\s<>"]+/g)||[];
  for(const link of urls){
   let u;try{u=new URL(link.replace(/[),.;!]+$/,''));}catch{continue;}
