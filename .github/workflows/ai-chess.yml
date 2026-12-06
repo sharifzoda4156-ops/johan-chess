@@ -1,0 +1,72 @@
+name: AI Chess Engine
+on:
+  issues:
+    types: [opened]
+  push:
+    paths:
+      - scripts/ai-chess.mjs
+      - .github/workflows/ai-chess.yml
+      - package.json
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execute} from './scripts/ai-chess.mjs';
+          const context = 'study';
+          assert.equal((await execute({op:'legal_moves',context})).legal_moves.length,20);
+          assert.equal((await execute({op:'play',context,move:'e4'})).played.uci,'e2e4');
+          await assert.rejects(execute({op:'play',context,move:'e2e5'}));
+          await assert.rejects(execute({op:'analyze',context:'live'}));
+          const mate=await execute({op:'analyze',context,moves:['f3','e5','g4','Qh4#']});
+          assert.equal(mate.checkmate,true);
+          assert.equal(mate.best_move,null);
+          const result=await execute({op:'analyze',context,moves:['e4'],depth:8,multipv:2});
+          assert.equal(result.turn,'black');
+          assert.equal(result.best_move.uci,result.variations[0].pv[0].uci);
+          assert.equal(result.variations.length,2);
+          console.log('AI chess smoke OK');
+          JS
+  request:
+    if: >-
+      github.event_name == 'issues' &&
+      startsWith(github.event.issue.title, '[chess-engine]') &&
+      (github.event.issue.author_association == 'OWNER' ||
+       github.event.issue.author_association == 'MEMBER' ||
+       github.event.issue.author_association == 'COLLABORATOR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Compute chess response
+        run: |
+          node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.GITHUB_EVENT_PATH,"utf8")).issue.body || "")' | node scripts/ai-chess.mjs > "$RUNNER_TEMP/chess-response.json" || true
+      - name: Publish result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if ! test -s "$RUNNER_TEMP/chess-response.json"; then
+            printf '%s\n' '{"version":1,"ok":false,"error":"Runner failed before producing a result"}' > "$RUNNER_TEMP/chess-response.json"
+          fi
+          { printf '%s\n' '<!-- chess-engine-result:v1 -->' '~~~json'; cat "$RUNNER_TEMP/chess-response.json"; printf '%s\n' '~~~'; } > "$RUNNER_TEMP/chess-comment.md"
+          gh issue comment "$ISSUE_NUMBER" --body-file "$RUNNER_TEMP/chess-comment.md"
