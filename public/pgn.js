@@ -30,7 +30,21 @@ function evalText(score,color){
 const esc=v=>String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"');
 const ROSTER=['Event','Site','Date','Round','White','Black','Result'];
 
-export function buildPgn({headers={},moves=[],results=[],depth}={}){
+// Variation text for a saved side line: `{fen, sans}` starts from the position before the replaced move.
+function variationText(v){
+  const parts=String(v.fen).split(' ');
+  let num=Number(parts[5])||1,white=parts[1]!=='b';
+  const out=[];
+  v.sans.forEach((san,i)=>{
+    if(white)out.push(`${num}.`);else if(i===0)out.push(`${num}...`);
+    out.push(san);
+    if(!white)num++;
+    white=!white;
+  });
+  return out.join(' ');
+}
+
+export function buildPgn({headers={},moves=[],results=[],depth,variations=[]}={}){
   const h={...headers};
   if(results.length&&depth!==undefined)h.Annotator=`Johan Chess (Stockfish, depth ${depth})`;
   const lines=[];
@@ -42,12 +56,13 @@ export function buildPgn({headers={},moves=[],results=[],depth}={}){
     if(m.color==='w')tokens.push(`${num}.`);
     else if(afterComment)tokens.push(`${num}...`);
     const r=results[i];
-    if(!r){tokens.push(m.san);afterComment=false;return;}
+    const side=variations.filter(v=>v.ply===i&&v.sans?.length).map(v=>`(${variationText(v)})`);
+    if(!r){tokens.push(m.san,...side);afterComment=side.length>0;return;}
     const loss=r.loss||0;
     const mark=loss>=20?'??':loss>=10?'?':loss>=5?'?!':'';
     let c=`[%eval ${evalText(r.playedScore,m.color)}]`;
     if(loss>=5&&r.bestSan)c+=` Best: ${r.bestSan}`;
-    tokens.push(m.san+mark,`{${c.replace(/[{}]/g,'')}}`);
+    tokens.push(m.san+mark,`{${c.replace(/[{}]/g,'')}}`,...side);
     afterComment=true;
   });
   const result=h.Result||'*';

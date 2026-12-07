@@ -181,6 +181,18 @@ try{
   assert.equal(await page.locator('#board [data-square="e4"]').getAttribute('aria-label'),'e4 bq','Board stays playable after promotion');
   if(viewport.width<900)await page.locator('#reviewCloseBoard').click();
 
+  // Manual position editor -> review board with three live-line arrows
+  await page.locator('#editorSource summary').click();
+  await page.locator('#editorClear').click();
+  for(const [tool,sq] of [['wK','e1'],['bK','e8'],['wR','a1']]){
+   await page.locator(`[data-tool="${tool}"]`).click();
+   await page.locator(`#editorBoard [data-square="${sq}"]`).click();
+  }
+  await page.locator('#editorOpen').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Позиция FEN загружена'));
+  assert.equal(await page.locator('#pgn').inputValue(),'4k3/8/8/8/8/8/8/R3K3 w - - 0 1','Editor builds FEN');
+  await page.waitForFunction(()=>document.querySelectorAll('#board .board-arrows-layer polygon').length===3,{},{timeout:30000});
+  if(viewport.width<900)await page.locator('#reviewCloseBoard').click();
   // Direct Bot Setup ("Игра с ботом") from Home lobby (no duplicate intermediate Play Hub) + Drag & Drop
   await page.locator('[data-tab="home"]').click();
   await page.locator('.lobby-actions [data-go="play-bot"]').first().click();

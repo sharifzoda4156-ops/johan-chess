@@ -124,7 +124,8 @@ function showMotion(board,state,order,before,moves,motion,duration){
  }catch{if(state.motion===run)stop(state);}
 }
 const SVG_NS='http://www.w3.org/2000/svg';
-const ARROW_COLORS={best:'rgba(34,197,94,.86)',hint:'rgba(56,189,248,.88)',threat:'rgba(239,68,68,.84)',alt:'rgba(250,204,21,.84)'};
+const ARROW_COLORS={best:'rgba(34,197,94,.86)',hint:'rgba(56,189,248,.88)',threat:'rgba(239,68,68,.84)',alt:'rgba(250,204,21,.84)',line2:'rgba(56,189,248,.74)',line3:'rgba(250,204,21,.66)'};
+const ARROW_WIDTH={line2:.78,line3:.62};
 function squareCenter(sq,flip){
  if(typeof sq!=='string'||sq.length!==2)return null;
  const f='abcdefgh'.indexOf(sq[0]),rank=Number(sq[1]);
@@ -153,7 +154,8 @@ function syncArrows(board,state,arrows,flip){
   if(len<1)continue;
   const ux=dx/len,uy=dy/len,px=-uy,py=ux;
   const color=ARROW_COLORS[arrow.brush]||ARROW_COLORS.best;
-  const startOff=22,headLen=34,headHalf=24,shaftHalf=10;
+  const k=ARROW_WIDTH[arrow.brush]||1;
+  const startOff=22,headLen=34*k,headHalf=24*k,shaftHalf=10*k;
   const sx=a.x+ux*startOff,sy=a.y+uy*startOff;
   const ex=b.x-ux*10,ey=b.y-uy*10;
   const bx=ex-ux*headLen,by=ey-uy*headLen;

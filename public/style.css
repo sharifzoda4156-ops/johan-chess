@@ -288,7 +288,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 #playHistoryPanel{margin-top:12px}
 
 /* Chessboards — tactile frame, volumetric pieces, rich highlights */
-#board,#playBoard,#puzzleBoard,#studyBoard,#onlineBoard,#friendBoard,.mini-board{
+#board,#playBoard,#puzzleBoard,#studyBoard,#onlineBoard,#friendBoard,#editorBoard,.mini-board{
  position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
  aspect-ratio:1;overflow:hidden;border-radius:6px;user-select:none;-webkit-user-select:none;
  background:var(--dark-square);
@@ -497,6 +497,10 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
  display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 5px;border-radius:99px;
  font:780 11px/1 system-ui,sans-serif;flex:none;
 }
+.chart-wrap{position:relative}
+.chart-tip{position:absolute;top:6px;z-index:2;pointer-events:none;padding:5px 9px;border-radius:9px;background:var(--chrome,#10151d);border:1px solid var(--line);color:var(--ink);font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
+.chart-tip small{display:block;font-weight:500;color:var(--muted)}
+.chart-tip[hidden]{display:none}
 #chart{width:100%;height:126px;background:var(--surface-inset);border:1px solid var(--line);border-radius:12px;cursor:pointer;display:block}
 #moves{max-height:360px;overflow:auto;margin-top:10px;border-top:1px solid var(--line)}
 .move{
@@ -612,3 +616,18 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .elo-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .elo-presets button{min-height:38px;padding:6px 0;border-radius:11px;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 .elo-presets button[aria-pressed="true"]{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.58);color:var(--accent)}
+
+/* Position editor */
+.position-editor .editor-board{width:min(100%,380px);margin:10px auto}
+.editor-palette{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}
+.editor-tool{display:grid;place-items:center;height:46px;padding:0;border-radius:10px;background:var(--surface-inset);border:1px solid var(--line);color:var(--muted);font-size:18px}
+.editor-tool .piece-image{width:34px;height:34px;pointer-events:none}
+.editor-tool.is-active{border-color:var(--accent);background:rgba(34,197,94,.14);color:var(--ink)}
+.editor-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0}
+.editor-row .side-filter{grid-template-columns:repeat(2,minmax(72px,1fr));margin:0}
+.editor-label{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);min-width:78px}
+.editor-check{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+.editor-check input{width:auto;margin:0}
+.editor-status{margin:6px 0 0;min-height:18px;font-size:13px;color:var(--muted)}
+.editor-status.is-error{color:#f87171}
+.editor-row .side-filter button[aria-pressed="true"]{background:rgba(34,197,94,.16);color:var(--accent);border-color:rgba(34,197,94,.38)}
