@@ -5,9 +5,10 @@ import {snapshotBoards,renderCoachContent} from './coach-board.js';
 import {confirmDialog} from './dialog.js';
 import {askCoach,getToken,setToken,tokenOk,resolveCoachAccount} from './coach-client.js';
 import {normalizeCoachStats} from './coach-training-stats.js';
+import {explainMove,explainPosition,explainGame,coachIntent} from './engine-coach.js';
 const $=id=>document.getElementById(id);
 const CONSENT_KEY='jc-coach-public-consent-v2:',MODEL='qwen3.5-9b';
-let active=false,connected=false,pendingQuestion='', history=[], contextProvider=null,toolOptions=null,account='',scopeKey=null,visibleMessages=20,memory=normalizeMemory(null,Chess);
+let localHistory=[],active=false,connected=false,pendingQuestion='', history=[], contextProvider=null,toolOptions=null,account='',scopeKey=null,visibleMessages=20,memory=normalizeMemory(null,Chess);
 const consentGiven=id=>{try{return !!id&&localStorage.getItem(CONSENT_KEY+id)==='1';}catch{return false;}};
 const setConsent=v=>{if(!account)return false;try{v?localStorage.setItem(CONSENT_KEY+account,'1'):localStorage.removeItem(CONSENT_KEY+account);return true;}catch{return false;}};
 function migrateLegacyAccount(legacyKey,stableKey,user){
@@ -21,7 +22,32 @@ function migrateLegacyAccount(legacyKey,stableKey,user){
 function say(text){$('aiStatus').textContent=text;}
 function sayAccount(text){$('aiAccountStatus').textContent=text;}
 function ready(){return active&&!!scopeKey&&$('aiModel').options.length>0;}
-function syncChat(){const ok=ready();$('aiSetup').hidden=ok;$('aiChat').hidden=!ok;$('aiSetupText').textContent=!connected?'Добавь токен GitHub в профиле — тренер работает через GitHub Actions.':!active?'Разреши отправку данных в GitHub Actions в настройках.':'Тренер пока недоступен. Проверь настройки.';$('aiAsk').disabled=busy||!ok;$('aiEmpty').hidden=history.length>0||!!pendingQuestion;}
+// Built-in Stockfish coach: instant answers from the review data on the device, no token or network.
+export const coachIsLocal=()=>!ready();
+function localAnswer(question){
+ const ctx=contextProvider?.()||{},g=ctx.game,intent=coachIntent(question);
+ if(intent==='opening'){
+  const m=/Lichess (\S+) (.+?): (.+?)\. Не придумывай/.exec(question);
+  if(m){try{const c=new Chess();c.loadPgn(m[3]);return explainPosition(c.fen(),{Chess,title:`Дебют ${m[2]} (${m[1]}), ходы ${m[3]}`});}catch{}}
+  return {parts:[{text:'Не удалось разобрать линию дебюта.'}]};
+ }
+ if(!g)return {parts:[{text:'Открой партию или позицию в разборе — и я объясню ход, угрозы и ошибки. Работаю прямо на устройстве, без токена.'}]};
+ const analysed=Array.isArray(g.analysis)&&g.analysis.length>0;
+ if(intent==='game')return explainGame({analysis:g.analysis,startFen:g.startFen,moves:g.moves,color:g.color,white:g.white,black:g.black,result:g.result,historical:!!g.historical},Chess);
+ const c=new Chess(g.startFen),fens=[g.startFen];
+ for(const san of g.moves){try{c.move(san);fens.push(c.fen());}catch{break;}}
+ const r=analysed&&g.cursor>0?g.analysis[g.cursor-1]:null;
+ if(r&&fens[g.cursor]===g.position&&r.move&&r.best)return explainMove(r,{beforeFen:fens[g.cursor-1],Chess,orientation:g.color==='b'?'b':'w',historical:!!g.historical});
+ return explainPosition(g.position||g.startFen,{Chess});
+}
+function localAsk(question){
+ if(!question)return;
+ let a;try{a=localAnswer(question);}catch{a={parts:[{text:'Не получилось разобрать эту позицию.'}]};}
+ const content=a.parts.filter(p=>p.text).map(p=>p.text).join('\n');
+ localHistory.push({role:'user',content:question},{role:'assistant',content,parts:a.parts});localHistory=localHistory.slice(-40);
+ $('aiQuestion').value='';pendingQuestion='';showHistory();say('');
+}
+function syncChat(){const ok=ready();$('aiSetup').hidden=ok;$('aiChat').hidden=false;$('aiSetupText').textContent=!connected?'Это встроенный тренер Stockfish: работает на устройстве, без токена и интернета. Хочешь свободный диалог с ИИ — подключи расширенного тренера (необязательно).':!active?'Разреши отправку данных в GitHub Actions в настройках, чтобы включить ИИ-тренера.':'ИИ-тренер пока недоступен. Проверь настройки.';for(const id of ['aiContinue','aiMakePlan'])$(id).hidden=!ok;for(const id of ['aiLocalMove','aiLocalGame'])$(id).hidden=ok;$('aiAsk').disabled=busy;if(!busy)showHistory();}
 function key(user){return 'jc-coach-games:'+String(user||'').toLowerCase().trim();}
 function getGames(user){try{return JSON.parse(localStorage.getItem(key(user))||'[]');}catch{return [];}}
 export function rememberGame(context){
@@ -52,10 +78,11 @@ function persist(){
 }
 function showHistory(){
  const list=$('aiHistory');list.replaceChildren();
- $('aiOlder').hidden=history.length<=visibleMessages;
- for(const m of history.slice(-visibleMessages)){const el=document.createElement('div');el.className='ai-message '+m.role;const name=document.createElement('b');name.textContent=m.role==='assistant'?'Тренер':'Ты';const body=document.createElement('div');renderCoachContent(body,m);el.append(name,body);list.append(el);}
+ const shown=ready()?history:localHistory;
+ $('aiOlder').hidden=shown.length<=visibleMessages;
+ for(const m of shown.slice(-visibleMessages)){const el=document.createElement('div');el.className='ai-message '+m.role;const name=document.createElement('b');name.textContent=m.role==='assistant'?'Тренер':'Ты';const body=document.createElement('div');renderCoachContent(body,m);el.append(name,body);list.append(el);}
  if(pendingQuestion){const el=document.createElement('div');el.className='ai-message user';el.textContent=pendingQuestion;list.append(el);}
- list.scrollTop=list.scrollHeight;$('aiEmpty').hidden=history.length>0||!!pendingQuestion;
+ list.scrollTop=list.scrollHeight;$('aiEmpty').hidden=shown.length>0||!!pendingQuestion;
 }
 function syncStatus(s){
   connected=!!s.connected;active=connected&&Boolean(s.sharing);account=connected?s.account:'';switchMemory();
@@ -67,8 +94,8 @@ function syncStatus(s){
   $('aiForget').hidden=true;
    $('aiModel').replaceChildren();
    if(active){const o=document.createElement('option');o.value=MODEL;o.textContent='Qwen3.5-4B (GitHub Actions)';$('aiModel').append(o);}
-   $('aiModel').disabled=true;$('aiAsk').disabled=!active;
-   sayAccount(active?'Тренер подключён.':connected?'Токен сохранён. Разреши отправку данных в GitHub Actions.':'Токен не добавлен.');syncChat();
+   $('aiModel').disabled=true;$('aiAsk').disabled=false;
+   sayAccount(active?'Расширенный ИИ-тренер подключён.':connected?'Токен сохранён. Разреши отправку данных в GitHub Actions.':'Токен не нужен: встроенный тренер Stockfish работает без него.');syncChat();
 }
 async function refresh(){
   const t=getToken();
@@ -99,6 +126,8 @@ export function initCoach(provider,options){
  $('aiModel').onchange=()=>{if(account)try{localStorage.setItem('jc-coach-model:'+account,$('aiModel').value);}catch{}};
  $('aiClear').onclick=async()=>{const currentScope=scopeKey;if(busy||!currentScope)return;if(!await confirmDialog({title:'Очистить диалог?',message:'Удалить сохранённый диалог и краткую сводку? План и заметки останутся.',confirmText:'Очистить',danger:true}))return;if(busy||scopeKey!==currentScope)return;history=[];memory.summary='';memory.summaryPending=0;persist();updateStudyFields();showHistory();};
  $('aiDeleteStudy').onclick=async()=>{const currentScope=scopeKey;if(busy||!currentScope)return;if(!await confirmDialog({title:'Удалить память учёбы?',message:'Удалить диалог, мини-доски, сводку, план и заметки для текущего аккаунта и ника?',confirmText:'Удалить',danger:true}))return;if(busy||scopeKey!==currentScope)return;try{localStorage.removeItem(currentScope);switchMemory(true);}catch{say('Не удалось удалить память.');}};
+ $('aiLocalMove').onclick=()=>{$('aiQuestion').value='Разбери текущий ход или позицию.';$('aiAsk').click();};
+ $('aiLocalGame').onclick=()=>{$('aiQuestion').value='Разбери мою партию: главные ошибки.';$('aiAsk').click();};
  $('aiOlder').onclick=()=>{visibleMessages+=20;showHistory();};
  $('aiShare').onchange=()=>{if(!scopeKey||busy)return;memory.shareGames=$('aiShare').checked;persist();};
  $('aiShareHistory').onchange=()=>{if(!scopeKey||busy)return;memory.shareHistory=$('aiShareHistory').checked;persist();};
@@ -108,7 +137,8 @@ export function initCoach(provider,options){
   $('aiAsk').onclick=()=>action(async()=>{
    if(toolOptions?.onlineLocked?.())throw Error('Тренер недоступен во время онлайн-партии');
    switchMemory();const requestKey=scopeKey;
-   const question=$('aiQuestion').value.trim();if(!question||!requestKey||!active)return;
+   const question=$('aiQuestion').value.trim();if(!ready()){localAsk(question);return;}
+   if(!question||!requestKey||!active)return;
    $('aiQuestion').value='';pendingQuestion=question;showHistory();
    const ctx=contextProvider();
    const include=$('aiShare').checked&&!!toolOptions?.canAnalyze();

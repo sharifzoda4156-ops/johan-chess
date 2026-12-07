@@ -129,7 +129,9 @@ try{
   // Ask Coach directly from Review board
   await page.locator('#reviewAskCoach').click();
   assert.equal(await page.locator('[data-screen="coach"]').isVisible(),true,'Ask Coach from review opens Coach screen');
-  assert.ok((await page.evaluate(()=>document.getElementById('aiQuestion')?.value||'')).length>10,'Ask Coach prefills contextual question');
+  await page.waitForSelector('#aiHistory .ai-message.assistant',{timeout:2000});
+  assert.ok((await page.locator('#aiHistory .ai-message.assistant').last().textContent()).length>40,'Built-in coach answers instantly without a token');
+  assert.equal(await page.locator('#aiSetup').isVisible(),true,'Optional AI coach hint is shown');
   await page.locator('[data-tab="home"]').click();
   await page.locator('[data-go="review"]').first().click();
   if(viewport.width<900)await page.locator('#reviewOpenBoard').click();
