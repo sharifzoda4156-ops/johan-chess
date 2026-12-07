@@ -45,3 +45,18 @@ test('estimateGameRating maps accuracy monotonically within chess ELO range',()=
  assert.equal(estimateGameRating(NaN),null);
 });
 
+import {readFileSync} from 'node:fs';import {negateScore,gameAccuracy} from '../public/metrics.js';
+test('эталонные классы ходов (test/fixtures/classification.json)',()=>{
+ const cases=JSON.parse(readFileSync(new URL('./fixtures/classification.json',import.meta.url),'utf8'));
+ for(const c of cases)assert.equal(classifyMove(c).kind,c.expect,c.name);
+});
+test('negateScore flips the side and keeps mate 0',()=>{
+ assert.deepEqual(negateScore(cp(50)),cp(-50));assert.deepEqual(negateScore(mate(3)),mate(-3));assert.deepEqual(negateScore(mate(0)),mate(0));assert.equal(negateScore(null),null);
+});
+test('gameAccuracy: perfect play is ~100, errors lower it, harmonic part punishes blunders',()=>{
+ const mk=(accs)=>accs.map((a,i)=>({color:i%2?'b':'w',bestScore:cp(i%2?-20:20),playedScore:cp(i%2?-20:20),accuracy:a}));
+ const perfect=gameAccuracy(mk(Array(20).fill(100)),'w'),flawed=gameAccuracy(mk([100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100].map((a,i)=>i===6?5:a)),'w');
+ assert.ok(perfect>99.5&&perfect<=100.01);
+ assert.ok(flawed<perfect-3);
+ assert.equal(gameAccuracy([],'w'),null);
+});

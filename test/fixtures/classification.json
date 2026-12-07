@@ -1,0 +1,15 @@
+[
+ {"name":"лучший ход в равной позиции","best":{"kind":"cp","value":20},"actual":{"kind":"cp","value":20},"second":{"kind":"cp","value":15},"isBest":true,"expect":"best"},
+ {"name":"единственный ход — отличный","best":{"kind":"cp","value":240},"actual":{"kind":"cp","value":240},"second":{"kind":"cp","value":-20},"isBest":true,"expect":"great"},
+ {"name":"жертва — блестящий","best":{"kind":"cp","value":260},"actual":{"kind":"cp","value":260},"second":{"kind":"cp","value":20},"isBest":true,"isSacrifice":true,"expect":"brilliant"},
+ {"name":"небольшая потеря — хороший","best":{"kind":"cp","value":30},"actual":{"kind":"cp","value":-20},"expect":"good"},
+ {"name":"неточность","best":{"kind":"cp","value":50},"actual":{"kind":"cp","value":-40},"expect":"inaccuracy"},
+ {"name":"ошибка","best":{"kind":"cp","value":50},"actual":{"kind":"cp","value":-150},"expect":"mistake"},
+ {"name":"зевок","best":{"kind":"cp","value":80},"actual":{"kind":"cp","value":-450},"expect":"blunder"},
+ {"name":"упущенное выигрыша — упущение","best":{"kind":"cp","value":300},"actual":{"kind":"cp","value":15},"expect":"miss"},
+ {"name":"ход в мат в 1 в проигранной позиции — зевок","best":{"kind":"cp","value":-800},"actual":{"kind":"mate","value":-1},"expect":"blunder"},
+ {"name":"оттягивание мата — не зевок","best":{"kind":"mate","value":-2},"actual":{"kind":"mate","value":-1},"expect":"best"},
+ {"name":"упущен мат в 2, остался равный","best":{"kind":"mate","value":2},"actual":{"kind":"cp","value":40},"expect":"miss"},
+ {"name":"упущен мат, но осталась огромная перевес","best":{"kind":"mate","value":3},"actual":{"kind":"cp","value":1500},"expect":"best"},
+ {"name":"книжный ход","best":{"kind":"cp","value":30},"actual":{"kind":"cp","value":25},"isBook":true,"expect":"book"}
+]

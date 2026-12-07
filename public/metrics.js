@@ -118,8 +118,38 @@ export function classifyMove({best,actual,second=null,isBest=false,isBook=false,
  }else{
   kind='blunder';
  }
+ // Forced mates: walking into mate is always a blunder; dropping a forced win down to a level game is at least a miss.
+ const bestMateFor=best.kind==='mate'&&scoreValue(best)>0,bestMateAgainst=best.kind==='mate'&&scoreValue(best)<0;
+ const actualMateFor=!isBest&&actual.kind==='mate'&&scoreValue(actual)>0,actualMateAgainst=!isBest&&actual.kind==='mate'&&scoreValue(actual)<0;
+ if(!isBook&&!isBest){
+  if(actualMateAgainst&&!bestMateAgainst)kind='blunder';
+  else if(bestMateFor&&!actualMateFor&&scoreValue(actual)<300&&['best','excellent','good','inaccuracy','mistake'].includes(kind))kind=loss>=20?'blunder':'miss';
+ }
  const meta=MOVE_CLASS_MAP[kind];
  return {kind:meta.kind,symbol:meta.symbol,label:meta.label,loss:isBook&&loss<8?0:loss,accuracy};
+}
+
+// Score of the position after a move, seen from the side that made the move (engine scores are for the side to move).
+export function negateScore(s){return s?{kind:s.kind,value:s.kind==='mate'&&s.value===0?0:-s.value}:null;}
+
+// Lichess-style game accuracy: mean of a volatility-weighted mean and a harmonic mean of per-move accuracies.
+// `results` need color, bestScore (mover's view, before the move) and accuracy; `endScore` is the mover-view score after the last move.
+export function gameAccuracy(results,color,endScore=null){
+ const n=results.length;
+ if(!n)return null;
+ const wc=results.map(r=>{const w=winChance(r.bestScore);return r.color==='w'?w:100-w;});
+ const last=results[n-1],lw=endScore?winChance(endScore):winChance(last.playedScore||last.bestScore);
+ wc.push(last.color==='w'?lw:100-lw);
+ const size=Math.max(2,Math.min(8,Math.floor((n+1)/10))),sd=a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length);};
+ let wsum=0,asum=0,hsum=0,cnt=0;
+ results.forEach((r,i)=>{
+  if(r.color!==color)return;
+  const win=wc.slice(Math.min(i,Math.max(0,wc.length-size)),Math.min(i,Math.max(0,wc.length-size))+size);
+  const weight=Math.max(0.5,Math.min(12,sd(win)));
+  const acc=Math.max(1,r.accuracy);
+  wsum+=weight;asum+=acc*weight;hsum+=1/acc;cnt++;
+ });
+ return cnt?(asum/wsum+cnt/hsum)/2:null;
 }
 
 export function estimateGameRating(accuracy,outcome=0){

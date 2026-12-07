@@ -25,7 +25,7 @@ import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgres
 import {enginePath} from './engine-path.js';
 import {LITE_LIVE_DEPTH,STRONG_LIVE_DEPTH} from './engine-modes.js';
 import {initEngineSettings} from './engine-settings.js';
-import {MOVE_CLASSES,MOVE_CLASS_MAP,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
+import {MOVE_CLASSES,MOVE_CLASS_MAP,classifyMove,negateScore,gameAccuracy,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
 let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, analysisAbort=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
@@ -342,23 +342,35 @@ $('analyze').onclick=async()=>{
   detectedOpening=startFen===STANDARD_FEN?matchOpening(moves):null;
   const bookPlies=detectedOpening?Math.min(detectedOpening.ply,12):0;
   if(!engineHub.ready)status('Запускаю Stockfish…');const prefix=[],onStatus=t=>{if(id===runId)status(t);};
-  for(let i=0;i<moves.length;i++){
+  // One search per position: the score of the move played comes from the next position's search (sign flipped).
+  let prev=null;
+  for(let i=0;i<=moves.length;i++){
    if(id!==runId)return;
-   const m=moves[i],actualMove=uci(m);
-   status(`Анализ ${i+1} / ${moves.length} · ${m.san}`);
-   const multi=await engineRun(e=>e.searchMulti(startFen,prefix,depth,2),ENGINE_PRIORITY.analysis,ac.signal,onStatus);
-   if(id!==runId)return;
-   const isBest=multi.best===actualMove;
-   const secondLine=multi.lines.find(l=>l.move&&l.move!==multi.best)||null;
-   const played=isBest?multi:(secondLine&&secondLine.move===actualMove?secondLine:await engineRun(e=>e.search(startFen,prefix,depth,actualMove),ENGINE_PRIORITY.analysis,ac.signal,onStatus));
-   if(id!==runId)return;
-   const isBook=i<bookPlies;
-   const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:played.pv,Chess});
-   const metrics=classifyMove({best:multi.score,actual:played.score,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
-   const bestLine=pvToSan(m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
-   const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
-   results.push({index:i,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore:played.score,...metrics});
-   prefix.push(actualMove);progress.value=i+1;renderReport();renderCoach();renderBoard();
+   const terminal=i===moves.length?new Chess(moves[i-1].after).isGameOver():false;
+   let cur=null;
+   if(!terminal){
+    status(i<moves.length?`Анализ ${i+1} / ${moves.length} · ${moves[i].san}`:'Анализ · итоговая позиция');
+    cur=await engineRun(e=>e.searchMulti(startFen,prefix,depth,i<moves.length?2:1),ENGINE_PRIORITY.analysis,ac.signal,onStatus);
+    if(id!==runId)return;
+   }
+   if(prev){
+    const k=i-1,m=moves[k],actualMove=uci(m),multi=prev;
+    const isBest=multi.best===actualMove;
+    const secondLine=multi.lines.find(l=>l.move&&l.move!==multi.best)||null;
+    let playedScore,playedPv;
+    if(isBest){playedScore=multi.score;playedPv=multi.pv;}
+    else if(cur){playedScore=negateScore(cur.score);playedPv=[actualMove,...(cur.pv||[])];}
+    else{const mated=new Chess(m.after).isCheckmate();playedScore=mated?{kind:'mate',value:1}:{kind:'cp',value:0};playedPv=[actualMove];}
+    const isBook=k<bookPlies;
+    const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:playedPv,Chess});
+    const metrics=classifyMove({best:multi.score,actual:playedScore,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
+    const bestLine=pvToSan(m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
+    const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
+    results.push({index:k,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore,...metrics});
+    progress.value=i;renderReport();renderCoach();renderBoard();
+   }
+   if(i<moves.length)prefix.push(uci(moves[i]));
+   prev=cur;
   }
   const completedContext=coachContext();if(!historical){rememberGame(completedContext);refreshProfile();}
   status('Анализ завершён · выбери ключевой момент.');$('export').disabled=false;
@@ -726,7 +738,7 @@ function renderReport(){
  const resTag=game?.getHeaders().Result;
  for(const c of ['w','b']){
   const rs=results.filter(r=>r.color===c),box=elem('div',undefined,'score');
-  const avg=rs.length?rs.reduce((a,r)=>a+r.accuracy,0)/rs.length:null;
+  const avg=rs.length?gameAccuracy(results,c):null;
   const outcome=resTag==='1-0'?(c==='w'?1:-1):resTag==='0-1'?(c==='b'?1:-1):0;
   const elo=avg!==null?estimateGameRating(avg,outcome):null;
   box.append(elem('span',player(c)),elem('strong',avg!==null?avg.toFixed(1)+'%':'—'),elem('span','Точность · '+rs.length+' ходов'));
