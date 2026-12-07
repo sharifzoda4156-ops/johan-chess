@@ -1,6 +1,5 @@
 import {platformFetch} from './platform-api.js';
 import {initStudyLibrary} from './study-library.js';
-import {parseOpenings} from './study-core.js';
 import {TOPICS} from './puzzle-training.js';
 import {initPuzzles,getPuzzleProgress,getPuzzleTraining} from './puzzles.js';
 import {displayName,profileStats} from './profile-core.js';
@@ -20,17 +19,21 @@ import {hasOpenDialog,closeOpenDialog} from './dialog.js';
 import {initCoach,rememberGame,coachBusy,coachIsLocal} from './android-coach.js';
 const autoAsk=()=>{if(coachIsLocal())$('aiAsk').click();};
 import {Chess} from './chess.js';
+import {createEvalChart} from './eval-chart.js';
+import {createOpeningBook} from './opening-book.js';
+import {pvToSan,formatSanLine} from './pv-san.js';
+import {createMoveInput,bindPromotionButtons} from './board-controller.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
 import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
 import {enginePath} from './engine-path.js';
 import {LITE_LIVE_DEPTH,STRONG_LIVE_DEPTH} from './engine-modes.js';
 import {initEngineSettings} from './engine-settings.js';
-import {MOVE_CLASSES,MOVE_CLASS_MAP,classifyMove,negateScore,gameAccuracy,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
+import {MOVE_CLASSES,classifyMove,negateScore,gameAccuracy,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
 let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, analysisAbort=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
-let openingMap=null,openingPromise=null,detectedOpening=null;
-let explore=null,exploreSelected=null,explorePromo=[],retryTarget=null,reviewHint=null,reviewHintBusy=false,hintAbort=null;
+let detectedOpening=null;
+let explore=null,retryTarget=null,reviewHint=null,reviewHintBusy=false,hintAbort=null;
 // One Stockfish for review analysis, hints and live analysis; progress only fires while it boots.
 const engineHub=new EngineHub(enginePath);let engineStatus=null;
 engineHub.onProgress(p=>engineStatus?.(formatEngineProgress(p)));
@@ -72,34 +75,9 @@ function syncSideFilterUI(){const box=$('reviewSideFilter');if(!box)return;for(c
 if($('reviewSideFilter'))for(const btn of $('reviewSideFilter').querySelectorAll('button[data-side]'))btn.onclick=()=>{sideFilter=btn.dataset.side;syncSideFilterUI();renderReport();renderBoard();};
 const uci=m=>m.from+m.to+(m.promotion||'');
 
-function stripMoveNumbers(text){return String(text||'').replace(/\d+\.+/g,'').trim().replace(/\s+/g,' ');}
-function loadOpeningBook(){
- if(openingMap)return Promise.resolve(openingMap);
- if(!openingPromise){
-  openingPromise=Promise.all(['a','b','c','d','e'].map(k=>fetch('./openings/'+k+'.tsv').then(r=>r.ok?r.text():'').catch(()=>'')))
-   .then(texts=>{
-    const map=new Map();
-    for(const row of texts.flatMap(parseOpenings)){
-     const seq=stripMoveNumbers(row.pgn);
-     if(seq&&!map.has(seq))map.set(seq,{eco:row.eco,name:row.name,ply:seq.split(' ').length});
-    }
-    openingMap=map;
-    return map;
-   }).catch(()=>new Map());
- }
- return openingPromise;
-}
-function matchOpening(moveList){
- if(!openingMap||!moveList.length||startFen!==STANDARD_FEN)return null;
- let found=null,seq='';
- const limit=Math.min(moveList.length,16);
- for(let i=0;i<limit;i++){
-  seq=i?seq+' '+moveList[i].san:moveList[i].san;
-  const hit=openingMap.get(seq);
-  if(hit)found=hit;
- }
- return found;
-}
+const openingBook=createOpeningBook();
+const matchOpening=moveList=>startFen===STANDARD_FEN?openingBook.match(moveList):null;
+const loadOpeningBook=()=>openingBook.load();
 let variations=[];
 function exploreVariation(){
  if(!explore||explore.frames.length<2)return null;
@@ -116,7 +94,7 @@ function saveExploreVariation(){
 function clearExplore(keepRetry=false){
  saveExploreVariation();
  hintAbort?.abort();hintAbort=null;
- explore=null;exploreSelected=null;explorePromo=[];reviewHint=null;reviewHintBusy=false;
+ explore=null;reviewInput.reset();reviewHint=null;reviewHintBusy=false;
  if(!keepRetry)retryTarget=null;
 }
 function reviewBoardVisible(){
@@ -148,7 +126,7 @@ function scheduleLiveRender(){engineSettings?.refreshNote();
  liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
 }
 function liveTokens(fen,pv){
- return pvToSan(fen,pv,8).map((m,i)=>({uci:m.uci,text:(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'… ':'')+m.san}));
+ return pvToSan(Chess,fen,pv,8).map((m,i)=>({uci:m.uci,text:(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'… ':'')+m.san}));
 }
 function playLiveLine(fen,ucis){
  for(const [i,u] of ucis.entries()){
@@ -238,7 +216,7 @@ function load(text,study=null){
  }
  clearExplore();variations=[];historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();
  detectedOpening=matchOpening(moves);
- if(!openingMap&&startFen===STANDARD_FEN)loadOpeningBook().then(()=>{if(game===c){detectedOpening=matchOpening(moves);renderCoach();renderReport();}});
+ if(!openingBook.isLoaded()&&startFen===STANDARD_FEN)loadOpeningBook().then(()=>{if(game===c){detectedOpening=matchOpening(moves);renderCoach();renderReport();}});
  const mine=historical?null:matchedSide();sideFilter=mine?'mine':'both';syncSideFilterUI();flipped=historical?historical.result==='0-1':mine==='b';$('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;if(isDesktop()&&$('importSource'))$('importSource').open=false;openReviewBoard(true);render();if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});status((historical?historical.title+' · '+historical.year:'Партия загружена')+': '+h.length+' полуходов.');return true;
  }catch(e){status('Не удалось прочитать PGN или FEN: '+e.message);return false;}
 }
@@ -282,21 +260,6 @@ function syncAnalyzeButton(){
 $('pgn').addEventListener('input',syncAnalyzeButton);
 $('pgn').addEventListener('change',syncAnalyzeButton);
 function setBusy(v){busy=v;if(!v)engineSettings?.refreshNote();for(const id of ['fetch','load','games','user','depth','engineMode'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);syncLive();}
-function pvToSan(fen,pvUci,limit=8){
- const c=new Chess(fen),out=[];
- for(const u of (pvUci||[]).slice(0,limit)){
-  if(typeof u!=='string'||!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;
-  try{
-   const fields=c.fen().split(' '),m=c.move({from:u.slice(0,2),to:u.slice(2,4),...(u.length===5?{promotion:u[4]}:{})});
-   if(!m)break;
-   out.push({san:m.san,uci:u,moveNo:fields[5],color:fields[1]});
-  }catch{break;}
- }
- return out;
-}
-function formatSanLine(items){
- return items.map((m,i)=>(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'... ':'')+m.san).join(' ');
-}
 $('analyze').onclick=async()=>{
  if(busy||onlineLocked||training?.active()||importing)return;
  const rawInput=normalizePgn($('pgn')?.value||'');
@@ -324,7 +287,7 @@ $('analyze').onclick=async()=>{
    const multi=await engineRun(e=>{if(id===runId)status('Stockfish анализирует позицию (глубина '+depth+')…');return e.searchMulti(targetFen,[],depth,3);},ENGINE_PRIORITY.analysis,ac.signal,t=>{if(id===runId)status(t);});
    if(id!==runId)return;
    const lines=(multi.lines||[]).slice(0,3).map(l=>{
-    const items=pvToSan(targetFen,l.pv?.length?l.pv:[l.move],8);
+    const items=pvToSan(Chess,targetFen,l.pv?.length?l.pv:[l.move],8);
     return {move:l.move,score:l.score,depth:l.depth||depth,san:items[0]?.san||l.move,line:formatSanLine(items),items};
    }).filter(l=>l.move);
    positionEval={fen:targetFen,depth,side:targetChess.turn(),best:multi.best||lines[0]?.move||null,score:multi.score||lines[0]?.score||null,lines};
@@ -364,7 +327,7 @@ $('analyze').onclick=async()=>{
     const isBook=k<bookPlies;
     const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:playedPv,Chess});
     const metrics=classifyMove({best:multi.score,actual:playedScore,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
-    const bestLine=pvToSan(m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
+    const bestLine=pvToSan(Chess,m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
     const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
     results.push({index:k,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore,...metrics});
     progress.value=i;renderReport();renderCoach();renderBoard();
@@ -387,7 +350,7 @@ function applyExploreMove(move,via='tap',quiet=false){
  if(!played)return;
  if(!explore)explore={baseCursor:cursor,chess:next,frames:[{fen:positions[cursor],last:moves[cursor-1]||null},{fen:next.fen(),last:played}]};
  else{explore.chess=next;explore.frames.push({fen:next.fen(),last:played});}
- exploreSelected=null;explorePromo=[];reviewHint=null;
+ reviewInput.reset();reviewHint=null;
  if(quiet)return;
  playSound(soundForMove(played,next));
  // Check if user was retrying a mistake from this position
@@ -404,27 +367,16 @@ function applyExploreMove(move,via='tap',quiet=false){
  renderCoach();
  if(!moves.length)renderReport();
 }
-// Returns true when the from→to pair was a legal move (played, or a promotion picker was opened).
-function tryExploreMove(c,from,to,via){
- const options=c.moves({square:from,verbose:true}).filter(m=>m.to===to);
- if(options.length>1){explorePromo=options;renderBoard();return true;}
- if(options.length===1){applyExploreMove(options[0],via);return true;}
- return false;
-}
-function reviewBoardDrop(from,to){
- if(!game||explorePromo.length)return;
- const c=currentDisplayChess();if(c)tryExploreMove(c,from,to,'drag');
-}
-function reviewBoardClick(sq){
- if(!game||explorePromo.length)return;
- const c=currentDisplayChess();if(!c)return;
- if(exploreSelected&&tryExploreMove(c,exploreSelected,sq,'tap'))return;
- const p=c.get(sq);
- exploreSelected=p&&p.color===c.turn()&&exploreSelected!==sq?sq:null;
- renderBoard();
-}
+// Playing on the review board: tap/drag a piece, promotion picker, then an explore move.
+const reviewInput=createMoveInput({
+ chess:()=>game?currentDisplayChess():null,
+ onMove:(m,via)=>applyExploreMove(m,via),
+ onChange:()=>renderBoard()
+});
+const reviewBoardDrop=(from,to)=>reviewInput.drop(from,to);
+const reviewBoardClick=sq=>reviewInput.click(sq);
 async function requestReviewHint(){
- if(!game||reviewHintBusy||onlineLocked||explorePromo.length)return;
+ if(!game||reviewHintBusy||onlineLocked||reviewInput.promotions.length)return;
  const c=currentDisplayChess();if(!c||c.isGameOver())return;
  const fen=c.fen();
  if(reviewHint&&reviewHint.fen===fen){
@@ -447,7 +399,7 @@ async function requestReviewHint(){
   return;
  }
  if(busy)return;
- reviewHintBusy=true;exploreSelected=null;
+ reviewHintBusy=true;reviewInput.reset();
  status('Stockfish ищет лучшую подсказку…');renderBoard();
  try{
   hintAbort?.abort();const ac=hintAbort=new AbortController();
@@ -465,7 +417,7 @@ async function requestReviewHint(){
 }
 function undoReviewExplore(){
  if(!explore)return;
- reviewHint=null;exploreSelected=null;explorePromo=[];
+ reviewHint=null;reviewInput.reset();
  if(explore.frames.length>2){
   explore.frames.pop();
   explore.chess=new Chess(explore.frames.at(-1).fen);
@@ -486,7 +438,7 @@ function jumpNextKeyMove(){
 function renderBoard(animateMoves=[]){
  const c=currentDisplayChess();if(!c)return;
  const rows=c.board();
- const targets=exploreSelected&&!explorePromo.length?c.moves({square:exploreSelected,verbose:true}).map(m=>m.to):[];
+ const targets=reviewInput.targets();
  const lastMove=explore?explore.frames.at(-1).last:moves[cursor-1]||null;
  const curResult=!explore&&cursor>0?results[cursor-1]:null;
  const activeHint=reviewHint&&reviewHint.fen===c.fen()?reviewHint:null;
@@ -505,14 +457,14 @@ function renderBoard(animateMoves=[]){
  if(!arrows.length&&liveData)arrows=liveData.lines.slice(0,LIVE_LINES).map((l,i)=>l.move&&{from:l.move.slice(0,2),to:l.move.slice(2,4),brush:LIVE_BRUSHES[i]}).filter(Boolean).reverse();
  const badge=curResult&&lastMove?{square:lastMove.to,symbol:curResult.symbol,kind:curResult.kind}:null;
  renderBoardView($('board'),{
-  rows,flip:flipped,interactive:true,disabled:explorePromo.length>0,
+  rows,flip:flipped,interactive:true,disabled:reviewInput.promotions.length>0,
   onClick:reviewBoardClick,onDrop:reviewBoardDrop,
-  selected:exploreSelected,targets,last:lastMove,
+  selected:reviewInput.selected,targets,last:lastMove,
   checkSquare:c.isCheck()?findKingSquare(rows,c.turn()):null,
   hintSquare,hintTarget,arrows,badge,animateMoves
  });
- if(explorePromo.length)decoratePromotionButtons($('reviewPromotion'),c.turn(),'reviewPromote');
- if($('reviewPromotion'))$('reviewPromotion').hidden=!explorePromo.length;
+ if(reviewInput.promotions.length)decoratePromotionButtons($('reviewPromotion'),c.turn(),'reviewPromote');
+ if($('reviewPromotion'))$('reviewPromotion').hidden=!reviewInput.promotions.length;
  if($('reviewExplorePill'))$('reviewExplorePill').hidden=!explore;
  $('top').textContent=player(flipped?'w':'b');$('bottom').textContent=player(flipped?'b':'w');
  renderMaterial($('reviewTopMat'),rows,flipped?'w':'b');renderMaterial($('reviewBottomMat'),rows,flipped?'b':'w');
@@ -567,8 +519,7 @@ document.addEventListener('visibilitychange',syncLive);
 if($('reviewUndo'))$('reviewUndo').onclick=()=>undoReviewExplore();
 if($('reviewKeyMove'))$('reviewKeyMove').onclick=()=>jumpNextKeyMove();
 if($('reviewExplorePill'))$('reviewExplorePill').onclick=()=>{clearExplore();renderBoard();renderCoach();};
-for(const type of ['q','r','b','n']){const b=$('reviewPromote'+type);if(b)b.onclick=()=>{const m=explorePromo.find(x=>x.promotion===type);if(m)applyExploreMove(m,'tap');};}
-if($('reviewPromotionCancel'))$('reviewPromotionCancel').onclick=()=>{explorePromo=[];renderBoard();};
+bindPromotionButtons($,'reviewPromote','reviewPromotionCancel',reviewInput);
 
 function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function badgePill(kind,symbol){return elem('span',symbol,'gr-badge-pill badge-'+kind);}
@@ -785,57 +736,8 @@ function renderReport(){
   replay.disabled=busy;d.append(replay);t.append(d);
  }
 }
-const CHART_MARKER_COLORS={brilliant:'#1bada6',great:'#3b82f6',inaccuracy:'#eab308',mistake:'#f97316',miss:'#fb7185',blunder:'#ef4444'};
-function chart(){
- const canvas=$('chart'),ctx=canvas.getContext('2d');
- const rect=canvas.getBoundingClientRect(),dpr=Math.min(globalThis.devicePixelRatio||1,2);
- const w=Math.max(240,Math.round(rect.width||680)),h=Math.max(100,Math.round(rect.height||128));
- if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
- ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const mid=h/2,padX=8,padY=10;
- ctx.strokeStyle='rgba(148,163,184,.28)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,mid);ctx.lineTo(w,mid);ctx.stroke();
- if(!results.length)return;
- const y=s=>mid-Math.max(-1,Math.min(1,s/600))*(mid-padY);
- const x=i=>padX+(i/Math.max(1,moves.length))*(w-padX*2);
- const vals=[scoreValue(whitePov(results[0].bestScore,results[0].color)),...results.map(r=>scoreValue(whitePov(r.playedScore,r.color)))];
- ctx.save();
- ctx.beginPath();ctx.moveTo(x(0),mid);vals.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(vals.length-1),mid);ctx.closePath();
- const grad=ctx.createLinearGradient(0,0,0,h);
- grad.addColorStop(0,'rgba(248,250,252,.22)');grad.addColorStop(.5,'rgba(248,250,252,.04)');
- grad.addColorStop(.5,'rgba(15,23,42,.42)');grad.addColorStop(1,'rgba(2,6,23,.65)');
- ctx.fillStyle=grad;ctx.fill();ctx.restore();
- ctx.strokeStyle='#22c55e';ctx.lineWidth=2.25;ctx.lineJoin='round';ctx.beginPath();
- vals.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();
- for(const r of results){
-  const col=CHART_MARKER_COLORS[r.kind];
-  if(!col)continue;
-  const px=x(r.index+1),py=y(vals[r.index+1]);
-  ctx.fillStyle=col;
-  ctx.beginPath();ctx.arc(px,py,['brilliant','blunder'].includes(r.kind)?4.5:3.3,0,Math.PI*2);ctx.fill();
- }
- const cx=x(Math.min(cursor,vals.length-1)),cy=y(vals[Math.min(cursor,vals.length-1)]);
- ctx.strokeStyle='rgba(248,250,252,.75)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx,h);ctx.stroke();
- ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);ctx.fill();
-}
-if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(game)chart();}).observe($('chart'));
-function chartIndexAt(e){const r=$('chart').getBoundingClientRect();return Math.max(0,Math.min(moves.length,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*moves.length)));}
-function showChartTip(e){
- const tip=$('chartTip');if(!tip||!moves.length||!results.length){if(tip)tip.hidden=true;return;}
- const i=chartIndexAt(e),r=results[i-1];
- if(i===0||!r){tip.hidden=false;tip.replaceChildren('Начальная позиция');}
- else{
-  const cls=MOVE_CLASS_MAP[r.kind];
-  const small=elem('small',displayScore(whitePov(r.playedScore,r.color))+(cls?' · '+cls.label:''));
-  tip.hidden=false;tip.replaceChildren(label(i-1),small);
- }
- const box=$('chart').getBoundingClientRect();
- const x=Math.max(0,Math.min(box.width-tip.offsetWidth,(e.clientX-box.left)-tip.offsetWidth/2));
- tip.style.left=x+'px';
-}
-$('chart').addEventListener('pointermove',showChartTip);
-$('chart').addEventListener('pointerdown',showChartTip);
-$('chart').addEventListener('pointerleave',()=>{if($('chartTip'))$('chartTip').hidden=true;});
-$('chart').onclick=e=>{if(!moves.length)return;const r=$('chart').getBoundingClientRect();go(chartIndexAt(e));openReviewBoard(true);};
+const evalChart=createEvalChart({canvas:$('chart'),tip:$('chartTip'),state:()=>({results,moves,cursor,active:!!game}),label,onSeek:i=>{go(i);openReviewBoard(true);}});
+const chart=()=>evalChart.draw();
 $('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.3.1',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||hasOpenDialog())return;

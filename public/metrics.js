@@ -19,7 +19,7 @@ const PIECE_VALUES={p:1,n:3,b:3,r:5,q:9,k:0};
 export function scoreValue(s){return s.kind==='mate'?(s.value===0?-100000:Math.sign(s.value)*(100000-Math.min(Math.abs(s.value),999))):s.value;}
 export function winChance(s){if(s.kind==='mate')return scoreValue(s)>0?100:0;return 100/(1+Math.exp(-0.00368208*s.value));}
 
-export function materialBalance(chess,color){
+function materialBalance(chess,color){
  let mine=0,theirs=0;
  for(const row of chess.board()){
   for(const p of row){

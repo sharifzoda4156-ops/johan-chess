@@ -3,9 +3,10 @@ import {findKingSquare,renderMaterial} from './material.js';
 import {playSound,soundForMove,isSoundEnabled,saveSoundEnabled} from './sound.js';
 import {confirmDialog} from './dialog.js';
 import {Chess} from './chess.js';
+import {createMoveInput,bindPromotionButtons} from './board-controller.js';
 import {Engine,formatEngineProgress} from './engine.js';
 import {enginePath} from './engine-path.js';
-import {ELO_MIN,ELO_MAX,DEFAULT_ELO,botStrength,normalizeElo,eloTitle,legacyLevelToElo,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveElo,parseUci} from './training-core.js';
+import {ELO_MIN,ELO_MAX,botStrength,normalizeElo,eloTitle,legacyLevelToElo,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveElo,parseUci} from './training-core.js';
 import {parseFenInput} from './share-core.js';
 const $=id=>document.getElementById(id);
 const STORAGE='jc-training-history-v1';
@@ -19,7 +20,7 @@ function outcomeTitle(end,color){
  return end.result===resultFor(color)?'Победа!':'Поражение';
 }
 export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnline}){
- let session=null,serial=0,selected=null,promotions=[],timer=null,finished=null,hint=null,optionsOpen=false,chatOpen=false;
+ let session=null,serial=0,timer=null,finished=null,hint=null,optionsOpen=false,chatOpen=false;
  const status=t=>{$('playStatus').textContent=t;$('playGameStatus').textContent=t;};
  const TIME_LABELS={'1+0':'1 | 0 · Пуля','2+1':'2 | 1 · Пуля','3+0':'3 | 0 · Блиц','3+2':'3 | 2 · Блиц','5+0':'5 | 0 · Блиц','5+3':'5 | 3 · Блиц','10+0':'10 минут','10+5':'10 | 5 · Рапид','15+10':'15 | 10','30+0':'30 минут',free:'Без часов'};
   function syncTimeLabels(){
@@ -155,8 +156,8 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const displayGame=browsing?new Chess(frame.fen):s.game;
   const rows=displayGame.board();
   const checkSquare=displayGame.isCheck()?findKingSquare(rows,displayGame.turn()):null;
-  const livePlayable=!browsing&&!s.done&&!s.starting&&!s.thinking&&!s.hinting&&s.game.turn()===s.color&&promotions.length===0;
-  const targets=selected&&livePlayable?s.game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+  const livePlayable=!browsing&&!s.done&&!s.starting&&!s.thinking&&!s.hinting&&s.game.turn()===s.color&&input.promotions.length===0;
+  const targets=livePlayable?input.targets():[];
   const activeHint=!browsing&&!s.done&&hint&&hint.fen===s.game.fen()?hint:null;
   const hintSquare=activeHint?activeHint.from:null;
   const hintTarget=activeHint&&activeHint.step>=2?activeHint.to:null;
@@ -164,7 +165,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const flip=s.flipped?s.color==='w':s.color==='b';
   renderBoardView($('playBoard'),{
    rows,flip,interactive:true,disabled:browsing?false:!livePlayable,
-   onClick:click,onDrop:drop,selected:browsing?null:selected,targets,
+   onClick:click,onDrop:drop,selected:browsing?null:input.selected,targets,
    last:frame.last,checkSquare,hintSquare,hintTarget,arrows,
    animateMoves,motionFactor:roundMotionFactor(CONTROLS[s.control]?.base,CONTROLS[s.control]?.increment,s.done)
   });
@@ -175,8 +176,8 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   renderMaterial($('playTopMat'),rows,topColor);
   renderMaterial($('playBottomMat'),rows,bottomColor);
   syncMoveStrip(s);
-  if(promotions.length)decoratePromotionButtons($('playPromotion'),s.color,'promote-');
-  $('playPromotion').hidden=!promotions.length;
+  if(input.promotions.length)decoratePromotionButtons($('playPromotion'),s.color,'promote-');
+  $('playPromotion').hidden=!input.promotions.length;
   if($('playLivePill'))$('playLivePill').hidden=!browsing;
   if($('playPrevMove'))$('playPrevMove').disabled=displayPly<=0;
   if($('playNextMove'))$('playNextMove').disabled=!browsing;
@@ -200,7 +201,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const clamped=Math.max(0,Math.min(target,max));
   const prev=s.viewPly===null?max:s.viewPly;
   if(clamped===prev)return;
-  selected=null;
+  input.reset();
   s.viewPly=clamped>=max?null:clamped;
   if(s.viewPly===null)s.hasUnreadMove=false;
   const step=clamped===prev+1&&s.frames[clamped]?.last?[s.frames[clamped].last]:[];
@@ -210,7 +211,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  function stopEngine(s){if(timer!==null){clearInterval(timer);timer=null;}if(s?.engine){s.engine.close();s.engine=null;}}
  function exitGame(message){
   const s=session;
-  session=null;serial++;stopEngine(s);selected=null;promotions=[];hint=null;
+  session=null;serial++;stopEngine(s);input.reset();hint=null;
   setOptionsOpen(false);setChatOpen(false);
   $('playPromotion').hidden=true;
   if($('playResultCard'))$('playResultCard').hidden=true;
@@ -222,7 +223,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const s=session;if(!s||s.done)return;
   s.done=true;s.end=end;s.thinking=false;s.hinting=false;s.turnToken++;
   if(s.clock){const r=remaining(s.clock,performance.now());s.clock={...s.clock,w:r.w,b:r.b};}
-  stopEngine(s);selected=null;promotions=[];hint=null;s.viewPly=null;s.hasUnreadMove=false;
+  stopEngine(s);input.reset();hint=null;s.viewPly=null;s.hasUnreadMove=false;
   setOptionsOpen(false);
   s.game.setHeader('Result',end.result);s.game.setHeader('Termination',end.reason);
   const pgn=s.game.pgn(),hasMoves=s.game.history().length>0;
@@ -255,7 +256,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const now=performance.now(),clock=nextClock(s.clock,now);
   if(!clock){finish(flagResult(s.game,s.clock.turn));return false;}
   try{s.last=s.game.move(m);s.sans.push(s.last.san);}catch{return false;}
-  s.clock=clock;selected=null;promotions=[];hint=null;
+  s.clock=clock;input.reset();hint=null;
   s.frames.push({fen:s.game.fen(),last:s.last,clock:cloneClock(clock)});
   const browsing=s.viewPly!==null;
   if(browsing)s.hasUnreadMove=true;
@@ -291,28 +292,19 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const s=session;if(!s||s.done||s.starting||s.thinking||s.hinting||s.game.turn()!==s.color)return;
   if(move(m,via)&&session===s&&!s.done)bot();
  }
- function drop(from,to){
-  const s=session;if(!s)return;
-  if(s.viewPly!==null){jumpPly(s.frames.length-1);return;}
-  if(s.done||s.starting||s.thinking||s.hinting||s.game.turn()!==s.color||promotions.length)return;
-  const options=s.game.moves({square:from,verbose:true}).filter(m=>m.to===to);
-  if(options.length>1){promotions=options;draw();return;}
-  if(options.length===1){human(options[0],'drag');return;}
- }
- function click(square){
-  const s=session;if(!s)return;
-  if(s.viewPly!==null){jumpPly(s.frames.length-1);return;}
-  if(s.done||s.starting||s.thinking||s.hinting||s.game.turn()!==s.color||promotions.length)return;
-  if(selected){
-   const options=s.game.moves({square:selected,verbose:true}).filter(m=>m.to===square);
-   if(options.length>1){promotions=options;draw();return;}
-   if(options.length===1){human(options[0],'tap');return;}
-  }
-  const p=s.game.get(square);selected=p?.color===s.color&&selected!==square?square:null;draw();
- }
+ const input=createMoveInput({
+  chess:()=>session?.game,
+  canMove:()=>!session.done&&!session.starting&&!session.thinking&&!session.hinting&&session.game.turn()===session.color,
+  ownColor:()=>session.color,
+  onMove:(m,via)=>human(m,via),
+  onChange:()=>draw()
+ });
+ const backToLive=()=>{const s=session;if(s&&s.viewPly!==null){jumpPly(s.frames.length-1);return true;}return !s;};
+ const drop=(from,to)=>{if(!backToLive())input.drop(from,to);};
+ const click=square=>{if(!backToLive())input.click(square);};
  async function requestHint(){
   const s=session;
-  if(!s||s.done||s.starting||s.thinking||s.hinting||s.game.turn()!==s.color||promotions.length)return;
+  if(!s||s.done||s.starting||s.thinking||s.hinting||s.game.turn()!==s.color||input.promotions.length)return;
   if(s.viewPly!==null){s.viewPly=null;s.hasUnreadMove=false;}
   const fen=s.game.fen();
   if(hint&&hint.fen===fen){
@@ -324,7 +316,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    return;
   }
   const id=s.id,token=++s.turnToken;
-  s.hinting=true;selected=null;
+  s.hinting=true;input.reset();
   status('Stockfish ищет лучшую подсказку…');
   draw();
   try{
@@ -369,7 +361,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   s.last=top?.last||null;
   s.renderedPly=-1;
   s.viewPly=null;s.hasUnreadMove=false;
-  selected=null;promotions=[];hint=null;
+  input.reset();hint=null;
   if(top?.clock)s.clock={...top.clock,turn:s.game.turn(),since:performance.now()};
   else if(s.clock)s.clock={...s.clock,turn:s.game.turn(),since:performance.now()};
   status(s.game.isCheck()?'Ход отменён · шах!':'Ход отменён · твой ход');
@@ -393,7 +385,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   game.setHeader('Site','Johan Chess');game.setHeader('Date',new Date().toISOString().slice(0,10).replaceAll('-','.'));
   game.setHeader('White',color==='w'?user:'Stockfish '+level);game.setHeader('Black',color==='b'?user:'Stockfish '+level);game.setHeader(color==='w'?'BlackElo':'WhiteElo',String(level));
   game.setHeader('Result','*');game.setHeader('TimeControl',control==='free'?'-':String(CONTROLS[control].base/1000)+'+'+String(CONTROLS[control].increment/1000));
-  session=s;finished=null;selected=null;promotions=[];hint=null;
+  session=s;finished=null;input.reset();hint=null;
   setOptionsOpen(false);setChatOpen(false);
   if($('playChatBadge'))$('playChatBadge').hidden=true;
   clearBoardView($('playBoard'));lock();settings(false);
@@ -485,8 +477,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  if($('playResultRematch'))$('playResultRematch').onclick=()=>start();
  if($('playRematchSheet'))$('playRematchSheet').onclick=()=>{setOptionsOpen(false);start();};
  
- for(const p of ['q','r','b','n'])$('promote-'+p).onclick=()=>{const m=promotions.find(x=>x.promotion===p);if(m)human(m,'tap');};
- $('promote-cancel').onclick=()=>{promotions=[];draw();};
+ bindPromotionButtons($,'promote-','promote-cancel',input);
  document.addEventListener('visibilitychange',()=>{if(session&&!session.done)tick();});
  
  for(const b of document.querySelectorAll('#playColorGroup button'))b.onclick=()=>{if(session)return;$('playColor').value=b.dataset.color;syncColorGroup();};

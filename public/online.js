@@ -1,4 +1,5 @@
 import {Chess} from './chess.js';
+import {createMoveInput,bindPromotionButtons} from './board-controller.js';
 import {renderBoardView,clearBoardView,roundMotionFactor,decoratePromotionButtons,getBoardMotion,setBoardMotion} from './board-view.js';
 import {findKingSquare,renderMaterial} from './material.js';
 import {playSound,soundForMove,isSoundEnabled,saveSoundEnabled} from './sound.js';
@@ -31,7 +32,7 @@ function statusReason(status){
 }
 
 export function initOnline({canStart,lock,review,openOnline}){
- let snap={connected:false,locked:false},game=null,signature='',receivedAt=0,selected=null,promotion=[],sending=false,awaiting=false,awaitingSlow=false,awaitTimer=null,optimistic=null,working=false,polling=false,pollQueued=false,active=false,uiLock=false,history=[],friendRows=[],lastAccount='',error='',syncAttempt='',lastGame='',challengeKey='',claimAt=0;
+ let snap={connected:false,locked:false},game=null,signature='',receivedAt=0,sending=false,awaiting=false,awaitingSlow=false,awaitTimer=null,optimistic=null,working=false,polling=false,pollQueued=false,active=false,uiLock=false,history=[],friendRows=[],lastAccount='',error='',syncAttempt='',lastGame='',challengeKey='',claimAt=0;
  let frames=[],sans=[],renderedStripSig='',viewPly=null,hasUnreadMove=false,flipped=false,optionsOpen=false,chatOpen=false,viewingFinished=false,resultDismissedFor='',chatLines=[],chatSig='',seenChatCount=0,chatSending=false;
  const webClient=native?null:createWebLichess({onUpdate:s=>handlePush(s)});
  const call=(op,args={})=>native?nativeCall(op,args):webClient.call(op,args);
@@ -178,7 +179,7 @@ export function initOnline({canStart,lock,review,openOnline}){
   const clamped=Math.max(0,Math.min(target,max));
   const prev=viewPly===null?max:viewPly;
   if(clamped===prev)return;
-  selected=null;
+  input.reset();
   viewPly=clamped>=max?null:clamped;
   if(viewPly===null)hasUnreadMove=false;
   const step=clamped===prev+1&&list[clamped]?.last?[list[clamped].last]:[];
@@ -194,17 +195,17 @@ export function initOnline({canStart,lock,review,openOnline}){
   const frame=list[displayPly]||list[maxPly];
   const liveChess=optimistic?optimistic.game:game.game;
   const displayChess=browsing&&frame?new Chess(frame.fen):liveChess;
-  const mine=game.color,turn=liveChess.turn(),livePlayable=!browsing&&!game.done&&turn===mine&&!snap.needsSync&&!sending&&!awaiting&&!working&&!promotion.length;
-  const targets=selected&&livePlayable?liveChess.moves({square:selected,verbose:true}).map(m=>m.to):[];
+  const mine=game.color,turn=liveChess.turn(),livePlayable=!browsing&&!game.done&&turn===mine&&!snap.needsSync&&!sending&&!awaiting&&!working&&!input.promotions.length;
+  const targets=livePlayable?input.targets():[];
   const rows=displayChess.board(),checkSquare=displayChess.isCheck()?findKingSquare(rows,displayChess.turn()):null;
   const lastMove=frame?.last||null;
   const boardFlip=flipped?mine==='w':mine==='b';
-  renderBoardView($('onlineBoard'),{rows,flip:boardFlip,interactive:true,disabled:browsing?false:!livePlayable,onClick:click,onDrop:drop,selected:browsing?null:selected,targets,last:lastMove,checkSquare,animateMoves,motionFactor:roundMotionFactor(snap.full?.clock?.initial,snap.full?.clock?.increment,game.done)});
+  renderBoardView($('onlineBoard'),{rows,flip:boardFlip,interactive:true,disabled:browsing?false:!livePlayable,onClick:click,onDrop:drop,selected:browsing?null:input.selected,targets,last:lastMove,checkSquare,animateMoves,motionFactor:roundMotionFactor(snap.full?.clock?.initial,snap.full?.clock?.increment,game.done)});
   const topColor=boardFlip?'w':'b',bottomColor=topColor==='w'?'b':'w';
   renderMaterial($('onlineTopMat'),rows,topColor);
   renderMaterial($('onlineBottomMat'),rows,bottomColor);
-  if(promotion.length)decoratePromotionButtons($('onlinePromotion'),mine,'onlinePromote');
-  $('onlinePromotion').hidden=!promotion.length;
+  if(input.promotions.length)decoratePromotionButtons($('onlinePromotion'),mine,'onlinePromote');
+  $('onlinePromotion').hidden=!input.promotions.length;
   const player=c=>c==='w'?game.white:game.black,label=p=>[p?.name||p?.id||'Игрок',p?.rating?'('+p.rating+')':''].filter(Boolean).join(' ');
   text('onlineTop',label(player(topColor)));text('onlineBottom',label(player(bottomColor)));
   const viewTurnText=game.done?resultText(game):snap.needsSync?'Связь потеряна · обнови':awaitingSlow?'Ожидаю подтверждение Lichess':turn===mine?'Твой ход':'Ход соперника';
@@ -253,7 +254,7 @@ export function initOnline({canStart,lock,review,openOnline}){
   const sig=JSON.stringify([s.gameId,s.full?.id,s.state]);
   if(sig!==signature){
    signature=sig;const old=game,prevOpt=optimistic,sameGame=!!(old&&lastGame===s.gameId);
-   game=null;selected=null;promotion=[];clearOptimistic();
+   game=null;input.reset();clearOptimistic();
    if(s.full&&s.state){
     try{
      game=readOnlineGame(s.full,s.state,s.username,Chess);receivedAt=performance.now();
@@ -305,7 +306,7 @@ export function initOnline({canStart,lock,review,openOnline}){
   for(const u of game.moves)preview.move({from:u.slice(0,2),to:u.slice(2,4),...(u.length===5?{promotion:u[4]}:{})});
   const applied=preview.move({from:move.from,to:move.to,...(move.promotion?{promotion:move.promotion}:{})});
   if(!applied)return;
-  sending=true;awaiting=true;awaitingSlow=false;selected=null;promotion=[];viewPly=null;hasUnreadMove=false;
+  sending=true;awaiting=true;awaitingSlow=false;input.reset();viewPly=null;hasUnreadMove=false;
   optimistic={baseLen:game.moves.length,uci,game:preview,last:applied};
   if(awaitTimer!==null)clearTimeout(awaitTimer);
   awaitTimer=setTimeout(()=>{if(awaiting){awaitingSlow=true;controls();draw();}},1500);
@@ -325,21 +326,16 @@ export function initOnline({canStart,lock,review,openOnline}){
    draw();
   }
  }
- function drop(from,to){
-  if(!game)return;
-  if(viewPly!==null){jumpPly(currentFrames().list.length-1);return;}
-  if(game.done||game.game.turn()!==game.color||sending||awaiting||working||snap.needsSync||promotion.length)return;
-  const options=game.game.moves({square:from,verbose:true}).filter(m=>m.to===to);
-  if(options.length>1){promotion=options;draw();return;}
-  if(options.length===1){sendMove(options[0],'drag');return;}
- }
- function click(square){
-  if(!game)return;
-  if(viewPly!==null){jumpPly(currentFrames().list.length-1);return;}
-  if(game.done||game.game.turn()!==game.color||sending||awaiting||working||snap.needsSync||promotion.length)return;
-  if(selected){const options=game.game.moves({square:selected,verbose:true}).filter(m=>m.to===square);if(options.length>1){promotion=options;draw();return;}if(options.length===1){sendMove(options[0],'tap');return;}}
-  selected=game.game.get(square)?.color===game.color&&square!==selected?square:null;draw();
- }
+ const input=createMoveInput({
+  chess:()=>game?.game,
+  canMove:()=>!game.done&&game.game.turn()===game.color&&!sending&&!awaiting&&!working&&!snap.needsSync,
+  ownColor:()=>game.color,
+  onMove:(m,via)=>sendMove(m,via),
+  onChange:()=>draw()
+ });
+ const backToLive=()=>{if(!game)return false;if(viewPly!==null){jumpPly(currentFrames().list.length-1);return true;}return false;};
+ const drop=(from,to)=>{if(!game||backToLive())return;input.drop(from,to);};
+ const click=square=>{if(!game||backToLive())return;input.click(square);};
  async function gameAction(name,confirmCfg){if(!game||game.done||working||sending||snap.needsSync)return;const targetId=snap.gameId;if(confirmCfg&&!(await confirmDialog(confirmCfg)))return;if(!game||game.done||working||sending||snap.needsSync||snap.gameId!==targetId)return;action(async()=>{await call('gameAction',{gameId:targetId,action:name});});}
  function renderFriends(){
   const box=$('onlineFriends'),frag=document.createDocumentFragment();
@@ -421,8 +417,7 @@ export function initOnline({canStart,lock,review,openOnline}){
  };
  if($('onlineDrawAccept'))$('onlineDrawAccept').onclick=()=>gameAction('draw/yes');
  $('onlineDrawNo').onclick=()=>gameAction('draw/no');
- for(const type of ['q','r','b','n'])$('onlinePromote'+type).onclick=()=>{const m=promotion.find(x=>x.promotion===type);if(m)sendMove(m,'tap');};
- $('onlinePromotionCancel').onclick=()=>{promotion=[];draw();};
+ bindPromotionButtons($,'onlinePromote','onlinePromotionCancel',input);
 
  document.addEventListener('jc-screen',e=>{
   active=e.detail==='online';

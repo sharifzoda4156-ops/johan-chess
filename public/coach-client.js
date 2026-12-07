@@ -1,9 +1,9 @@
 // Unified coach client (Web + Android WebView): dispatches the GitHub Actions "Coach runner" workflow
 // with a fine-grained PAT (Actions: read/write) and reads the answer from the job annotation.
 import {normalizeMemoryUpdate} from './coach-memory.js';
-export const COACH_REPO='sharifzoda4156-ops/johan-chess';
-export const COACH_WORKFLOW='coach-runner.yml';
-export const COACH_REF='main';
+const COACH_REPO='sharifzoda4156-ops/johan-chess';
+const COACH_WORKFLOW='coach-runner.yml';
+const COACH_REF='main';
 const TOKEN_KEY='jc-coach-pat';
 const ACCOUNT_MAP_PREFIX='jc-coach-acct-map:';
 export const ANSWER_PREFIX='coach-answer:';
