@@ -19,12 +19,6 @@ const PIECE_VALUES={p:1,n:3,b:3,r:5,q:9,k:0};
 export function scoreValue(s){return s.kind==='mate'?(s.value===0?-100000:Math.sign(s.value)*(100000-Math.min(Math.abs(s.value),999))):s.value;}
 export function winChance(s){if(s.kind==='mate')return scoreValue(s)>0?100:0;return 100/(1+Math.exp(-0.00368208*s.value));}
 
-export function evaluateMove(best,actual,isBest=false){
- const loss=isBest?0:Math.max(0,winChance(best)-winChance(actual));
- const label=isBest?'Лучший':loss<2?'Отличный':loss<5?'Хороший':loss<10?'Неточность':loss<20?'Ошибка':'Грубая ошибка';
- return {loss,label,accuracy:Math.min(100,Math.max(0,103.1668*Math.exp(-0.04354*loss)-3.1668))};
-}
-
 export function materialBalance(chess,color){
  let mine=0,theirs=0;
  for(const row of chess.board()){
@@ -37,6 +31,32 @@ export function materialBalance(chess,color){
  return mine-theirs;
 }
 
+// Largest material loss `color` can suffer from one opponent capture followed by one recapture on that square.
+function captureDrop(chess,color,reference,Chess){
+ let maxDrop=0;
+ for(const rep of chess.moves({verbose:true})){
+  if(!rep.captured)continue;
+  const probe=new Chess(chess.fen());
+  probe.move(rep);
+  let best=materialBalance(probe,color);
+  for(const rec of probe.moves({verbose:true}).filter(r=>r.to===rep.to)){
+   const p2=new Chess(probe.fen());
+   p2.move(rec);
+   best=Math.max(best,materialBalance(p2,color));
+  }
+  maxDrop=Math.max(maxDrop,reference-best);
+ }
+ return maxDrop;
+}
+// Material the opponent could already win before the move (null-move probe). A piece that was
+// hanging anyway is not a sacrifice when the mover leaves it en prise.
+function existingThreat(before,color,reference,Chess){
+ if(before.isCheck())return 0;
+ const f=before.fen().split(' ');
+ f[1]=color==='w'?'b':'w';f[3]='-';
+ try{return captureDrop(new Chess(f.join(' ')),color,reference,Chess);}catch{return 0;}
+}
+
 // Detect a genuine piece or exchange sacrifice (>= 2 material points offered) that holds up under engine evaluation.
 export function isSacrificeMove({beforeFen,move,pv=[],Chess}){
  if(!Chess||!beforeFen||!move||move.promotion)return false;
@@ -47,40 +67,22 @@ export function isSacrificeMove({beforeFen,move,pv=[],Chess}){
   const after=new Chess(beforeFen);
   const played=after.move({from:move.from,to:move.to,...(move.promotion?{promotion:move.promotion}:{})});
   if(!played)return false;
-  // Never award brilliant for trivially capturing a higher-or-equal piece without leaving material hanging.
   const movedVal=PIECE_VALUES[played.piece]||0;
   const capturedVal=PIECE_VALUES[played.captured]||0;
-  // Check 1: Does opponent have a direct capture of the moved piece (or any higher-value piece) that drops our net material by >= 2?
-  const replies=after.moves({verbose:true});
-  let maxDrop=0;
-  for(const rep of replies){
-   if(!rep.captured)continue;
-   const probe=new Chess(after.fen());
-   probe.move(rep);
-   const matAfterCapture=materialBalance(probe,color);
-   // Check if mover can immediately recapture back to equal material on that square
-   const recaptures=probe.moves({verbose:true}).filter(r=>r.to===rep.to);
-   let bestAfterRecapture=matAfterCapture;
-   for(const rec of recaptures){
-    const p2=new Chess(probe.fen());
-    p2.move(rec);
-    const m2=materialBalance(p2,color);
-    if(m2>bestAfterRecapture)bestAfterRecapture=m2;
-   }
-   const netDrop=matBefore-bestAfterRecapture;
-   if(netDrop>maxDrop)maxDrop=netDrop;
-  }
-  if(maxDrop>=2&&(movedVal>=3||maxDrop>=3))return true;
-  // Check 2: Follow principal variation 2-3 plies to catch quiet/intermediate-move sacrifices.
+  const baseline=existingThreat(before,color,matBefore,Chess);
+  // Check 1: the opponent can win >= 2 points more than they already could (with our best recapture).
+  const offered=captureDrop(after,color,matBefore,Chess)-baseline;
+  if(offered>=2&&(movedVal>=3||offered>=3))return true;
+  // Check 2: follow the principal variation a few plies to catch quiet/intermediate-move sacrifices.
   if(Array.isArray(pv)&&pv.length>=2&&movedVal>=3&&capturedVal<movedVal){
    const line=new Chess(beforeFen);
-   let dropped=false;
+   let worst=0;
    for(const u of pv.slice(0,4)){
     if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;
     if(!line.move({from:u.slice(0,2),to:u.slice(2,4),...(u.length===5?{promotion:u[4]}:{})}))break;
-    if(matBefore-materialBalance(line,color)>=2)dropped=true;
+    worst=Math.max(worst,matBefore-materialBalance(line,color));
    }
-   if(dropped)return true;
+   if(worst-baseline>=2)return true;
   }
   return false;
  }catch{return false;}
@@ -140,5 +142,8 @@ export function parseMultiInfo(line){
  const mpv=line.match(/\bmultipv (\d+)/);
  return {...base,multipv:mpv?Number(mpv[1]):1};
 }
+
+// Engine scores are from the side to move; convert to White's point of view for bars, charts and lists.
+export function whitePov(score,side){return score?{kind:score.kind,value:score.value*(side==='w'?1:-1)}:null;}
 
 export function displayScore(s){if(!s)return '—';return s.kind==='mate'?(s.value===0?'Мат':(s.value>0?'+':'−')+'M'+Math.abs(s.value)):(s.value>0?'+':'')+(s.value/100).toFixed(2);}

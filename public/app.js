@@ -22,7 +22,7 @@ import {Chess} from './chess.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
 import {Engine,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
 import {enginePath} from './engine-path.js';
-import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue} from './metrics.js';
+import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
 let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
@@ -53,7 +53,8 @@ globalThis.JohanHandleBack=()=>{
  return false;
 };
 $('reviewOpenBoard').onclick=()=>openReviewBoard(true);$('reviewCloseBoard').onclick=()=>openReviewBoard(false);$('reviewAnalyze').onclick=()=>{if(busy)$('stop').click();else $('analyze').click();};
-const player=c=>game?.getHeaders()[c==='w'?'White':'Black']|| (c==='w'?'Белые':'Чёрные');
+// PGN uses "?" for unknown players (and chess.js fills it for FEN-only input); show a readable side name instead.
+const player=c=>{const name=String(game?.getHeaders()[c==='w'?'White':'Black']||'').trim();return name&&!/^\?+$/.test(name)?name:(c==='w'?'Белые':'Чёрные');};
 const matchedSide=()=>{const nick=(onlineReviewName||$('user').value.trim()).toLowerCase();if(!nick)return null;if(player('w').toLowerCase()===nick)return 'w';if(player('b').toLowerCase()===nick)return 'b';return null;};
 const own=()=>matchedSide()||'w';
 function matchesSideFilter(r){if(sideFilter==='both')return true;if(sideFilter==='w'||sideFilter==='b')return r.color===sideFilter;const m=matchedSide();return m?r.color===m:true;}
@@ -101,20 +102,19 @@ function currentDisplayChess(){
 function renderEvalBar(){
  const fill=$('reviewEvalFill'),txt=$('reviewEvalText');
  if(!fill||!txt)return;
+ const cur=currentDisplayChess();
+ if(cur?.isCheckmate()){fill.style.width=cur.turn()==='w'?'0%':'100%';txt.textContent=cur.turn()==='w'?'0-1':'1-0';return;}
+ if(cur?.isDraw()){fill.style.width='50%';txt.textContent='½-½';return;}
  let whiteScore=null;
- const curFen=currentDisplayChess()?.fen();
+ const curFen=cur?.fen();
  if(positionEval&&curFen&&positionEval.fen===curFen&&positionEval.score){
-  whiteScore={kind:positionEval.score.kind,value:positionEval.score.value*(positionEval.side==='w'?1:-1)};
+  whiteScore=whitePov(positionEval.score,positionEval.side);
  }else if(!explore&&results.length){
-  if(cursor>0&&results[cursor-1]){
-   const r=results[cursor-1];
-   whiteScore={kind:r.playedScore.kind,value:r.playedScore.value*(r.color==='w'?1:-1)};
-  }else if(cursor===0&&results[0]){
-   const r=results[0];
-   whiteScore={kind:r.bestScore.kind,value:r.bestScore.value*(r.color==='w'?1:-1)};
-  }
+  if(cursor>0&&results[cursor-1])whiteScore=whitePov(results[cursor-1].playedScore,results[cursor-1].color);
+  else if(cursor===0&&results[0])whiteScore=whitePov(results[0].bestScore,results[0].color);
  }
- if(!whiteScore){fill.style.width='50%';txt.textContent='0.00';return;}
+ // No evaluation for this position (e.g. a trial line): show a neutral bar instead of a fake 0.00.
+ if(!whiteScore){fill.style.width='50%';txt.textContent='—';return;}
  const pct=Math.max(4,Math.min(96,Math.round(winChance(whiteScore))));
  fill.style.width=pct+'%';
  txt.textContent=displayScore(whiteScore);
@@ -258,8 +258,8 @@ $('analyze').onclick=async()=>{
    const isBook=i<bookPlies;
    const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:played.pv,Chess});
    const metrics=classifyMove({best:multi.score,actual:played.score,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
-   const c=new Chess(m.before);let bestSan=multi.best;try{bestSan=c.move({from:multi.best.slice(0,2),to:multi.best.slice(2,4),...(multi.best.length>4?{promotion:multi.best[4]}:{})}).san;}catch{}
-   const continuation=new Chess(m.before),pv=[];for(const u of multi.pv.slice(0,6)){try{pv.push(continuation.move({from:u.slice(0,2),to:u.slice(2,4),...(u.length>4?{promotion:u[4]}:{})}).san);}catch{break;}}
+   const bestLine=pvToSan(m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
+   const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
    results.push({index:i,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore:played.score,...metrics});
    prefix.push(actualMove);progress.value=i+1;renderReport();renderCoach();renderBoard();
   }
@@ -294,21 +294,21 @@ function applyExploreMove(move,via='tap'){
  renderCoach();
  if(!moves.length)renderReport();
 }
+// Returns true when the from→to pair was a legal move (played, or a promotion picker was opened).
+function tryExploreMove(c,from,to,via){
+ const options=c.moves({square:from,verbose:true}).filter(m=>m.to===to);
+ if(options.length>1){explorePromo=options;renderBoard();return true;}
+ if(options.length===1){applyExploreMove(options[0],via);return true;}
+ return false;
+}
 function reviewBoardDrop(from,to){
  if(!game||explorePromo.length)return;
- const c=currentDisplayChess();if(!c)return;
- const options=c.moves({square:from,verbose:true}).filter(m=>m.to===to);
- if(options.length>1){explorePromo=options;renderBoard();return;}
- if(options.length===1){applyExploreMove(options[0],'drag');}
+ const c=currentDisplayChess();if(c)tryExploreMove(c,from,to,'drag');
 }
 function reviewBoardClick(sq){
  if(!game||explorePromo.length)return;
  const c=currentDisplayChess();if(!c)return;
- if(exploreSelected){
-  const options=c.moves({square:exploreSelected,verbose:true}).filter(m=>m.to===sq);
-  if(options.length>1){explorePromo=options;renderBoard();return;}
-  if(options.length===1){applyExploreMove(options[0],'tap');return;}
- }
+ if(exploreSelected&&tryExploreMove(c,exploreSelected,sq,'tap'))return;
  const p=c.get(sq);
  exploreSelected=p&&p.color===c.turn()&&exploreSelected!==sq?sq:null;
  renderBoard();
@@ -451,6 +451,9 @@ if($('reviewPromotionCancel'))$('reviewPromotionCancel').onclick=()=>{explorePro
 
 function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function badgePill(kind,symbol){return elem('span',symbol,'gr-badge-pill badge-'+kind);}
+function fullGameCoachPrompt(){
+ return historical?'Разбери историческую партию '+historical.title+'. Объясни ключевые идеи, сильные ходы и критические ошибки обеих сторон по анализу Stockfish. Покажи мини-доски и выводы для моей игры.':'Разбери мою партию по данным Stockfish. Выдели главные ошибки, объясни их причины и предложи конкретную тренировку. Задай мне вопрос о том, что я рассчитывал в критической позиции.';
+}
 function buildReviewCoachPrompt(){
  const curChess=currentDisplayChess();
  const fen=curChess?.fen()||'';
@@ -472,7 +475,7 @@ function buildReviewCoachPrompt(){
  if(cursor>0){
   return `Объясни позицию после хода ${label(cursor-1)} в этой партии: главные планы и угрозы обеих сторон.`;
  }
- return historical?'Разбери историческую партию '+historical.title+'. Объясни ключевые идеи, сильные ходы и критические ошибки обеих сторон по анализу Stockfish. Покажи мини-доски и выводы для моей игры.':'Разбери мою партию по данным Stockfish. Выдели главные ошибки, объясни их причины и предложи конкретную тренировку. Задай мне вопрос о том, что я рассчитывал в критической позиции.';
+ return fullGameCoachPrompt();
 }
 function askCoachFromReview(){
  if(onlineLocked||!game||training?.active())return;
@@ -507,7 +510,7 @@ function renderCoach(){
    info.append(badgePill('mistake','?'),elem('b',retryTarget.tried?retryTarget.tried+' — не лучший':'Найди лучший ход'));
   }
  }else if(!moves.length&&matchingPosEval){
-  const whiteScore=matchingPosEval.score?{kind:matchingPosEval.score.kind,value:matchingPosEval.score.value*(matchingPosEval.side==='w'?1:-1)}:null;
+  const whiteScore=whitePov(matchingPosEval.score,matchingPosEval.side);
   const topLine=matchingPosEval.lines?.[0]?.san||'';
   info.append(badgePill('best','★'),elem('b',(whiteScore?displayScore(whiteScore):'—')+(topLine?' · '+topLine:'')));
  }else if(explore){
@@ -560,7 +563,7 @@ function renderMoveList(){
   row.kindCell.replaceChildren();
   if(r){
    row.kindCell.append(badgePill(r.kind,r.symbol),elem('span',r.label,r.kind));
-   row.score.textContent=displayScore(r.playedScore);
+   row.score.textContent=displayScore(whitePov(r.playedScore,r.color));
   }else{
    row.kindCell.append(elem('span','—','neutral'));
    row.score.textContent='—';
@@ -580,7 +583,7 @@ function renderReport(){
    const list=elem('div',undefined,'fen-lines');
    for(const [idx,l] of positionEval.lines.entries()){
     const btn=elem('button',undefined,'fen-line-btn');btn.type='button';
-    const whiteScore=l.score?{kind:l.score.kind,value:l.score.value*(positionEval.side==='w'?1:-1)}:null;
+    const whiteScore=whitePov(l.score,positionEval.side);
     btn.append(elem('strong',whiteScore?displayScore(whiteScore):'—','fen-line-score'),elem('span',l.line,'fen-line-pv'));
     btn.onclick=()=>{
      const u=l.move;
@@ -680,7 +683,7 @@ function chart(){
  if(!results.length)return;
  const y=s=>mid-Math.max(-1,Math.min(1,s/600))*(mid-padY);
  const x=i=>padX+(i/Math.max(1,moves.length))*(w-padX*2);
- const vals=[scoreValue(results[0].bestScore)*(results[0].color==='w'?1:-1),...results.map(r=>scoreValue(r.playedScore)*(r.color==='w'?1:-1))];
+ const vals=[scoreValue(whitePov(results[0].bestScore,results[0].color)),...results.map(r=>scoreValue(whitePov(r.playedScore,r.color)))];
  ctx.save();
  ctx.beginPath();ctx.moveTo(x(0),mid);vals.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(vals.length-1),mid);ctx.closePath();
  const grad=ctx.createLinearGradient(0,0,0,h);
@@ -806,7 +809,7 @@ initStudyLibrary({
 $('askReview').onclick=()=>{
  if(onlineLocked||!game||training.active()||!results.length)return;
  navigation.show('coach');
- $('aiQuestion').value=historical?'Разбери историческую партию '+historical.title+'. Объясни ключевые идеи, сильные ходы и критические ошибки обеих сторон по анализу Stockfish. Покажи мини-доски и выводы для моей игры.':'Разбери мою партию по данным Stockfish. Выдели главные ошибки, объясни их причины и предложи конкретную тренировку. Задай мне вопрос о том, что я рассчитывал в критической позиции.';
+ $('aiQuestion').value=fullGameCoachPrompt();
  $('aiPanel').scrollIntoView({behavior:scrollBehavior()});$('aiQuestion').focus();autoAsk();
 };
 if(!globalThis.JohanNative)setTimeout(()=>{if(!onlineLocked)warmEngineCache(enginePath);},1500);

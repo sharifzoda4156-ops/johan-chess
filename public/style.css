@@ -423,7 +423,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .board-drag-ghost.is-touch .piece-image{
  filter:drop-shadow(0 14px 22px rgba(0,0,0,.62));
 }
-.promo-picker{
+.promo-picker:not([hidden]){
  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:center;
 }
 .promo-picker>span{grid-column:1/-1;font-size:12px;font-weight:700;color:var(--muted);text-align:center}

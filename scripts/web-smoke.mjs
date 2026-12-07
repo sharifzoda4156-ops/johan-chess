@@ -166,6 +166,21 @@ try{
    await page.locator('#reviewAnalyze').click();
    await page.waitForFunction(()=>!document.getElementById('reviewAnalyze')?.classList.contains('running')&&document.querySelectorAll('#summary .fen-line-btn').length>=1,{},{timeout:60000});
   }
+  // Regression: after picking a promotion piece the picker must disappear and the board must stay playable.
+  await page.evaluate(()=>{const d=document.getElementById('importSource');if(d)d.open=true;});
+  if(viewport.width<900&&await page.locator('#reviewCloseBoard').isVisible())await page.locator('#reviewCloseBoard').click();
+  await page.locator('#pgn').fill('7r/pQRP4/7k/8/8/8/6K1/4q3 w - - 0 1');
+  await page.locator('#load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Позиция FEN загружена'));
+  await page.locator('#board [data-square="d7"]').click();
+  await page.locator('#board [data-square="d8"]').click();
+  await page.locator('#reviewPromotion').waitFor({state:'visible'});
+  await page.locator('#reviewPromoteq').click();
+  await page.locator('#reviewPromotion').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#board [data-square="d8"]').getAttribute('aria-label'),'d8 wq');
+  await page.locator('#board [data-square="e1"]').click();
+  await page.locator('#board [data-square="e4"]').click({timeout:3000});
+  assert.equal(await page.locator('#board [data-square="e4"]').getAttribute('aria-label'),'e4 bq','Board stays playable after promotion');
   if(viewport.width<900)await page.locator('#reviewCloseBoard').click();
 
   // Direct Bot Setup ("Игра с ботом") from Home lobby (no duplicate intermediate Play Hub) + Drag & Drop
