@@ -91,7 +91,7 @@ try{
   await page.locator('[data-go="review"]').first().click();
   const revAlign=await page.evaluate(()=>{
    const d=document.querySelector('#depth').getBoundingClientRect();
-   const a=document.querySelector('#analyze').getBoundingClientRect();
+   const em=document.querySelector('#engineMode');const a=(em&&em.offsetParent?em:document.querySelector('#analyze')).getBoundingClientRect();
    return {dTop:d.top,dBottom:d.bottom,dHeight:d.height,aTop:a.top,aBottom:a.bottom,aHeight:a.height};
   });
   assert.ok(Math.abs(revAlign.dTop-revAlign.aTop)<=1&&Math.abs(revAlign.dBottom-revAlign.aBottom)<=1,'Depth select and Analyze button must align horizontally');
@@ -149,6 +149,8 @@ try{
   assert.ok(await page.evaluate(()=>window.__jcWorkers)<=workersBefore+1,'Live analysis and hints share one Stockfish worker');
   // Run fast Game Review analysis on Scholar's Mate (depth 10) on desktop viewport
   if(viewport.width>=1200){
+   assert.ok(await page.locator('#engineModeLabel').isVisible(),'Переключатель «Сильный движок» виден на ПК');
+   assert.equal(await page.locator('#engineMode option').count(),2);
    await page.locator('#depth').selectOption('10');
    await page.locator('#reviewAnalyze').click();
    await page.waitForFunction(()=>!document.getElementById('reviewAnalyze')?.classList.contains('running')&&document.querySelectorAll('#summary .gr-table .gr-row').length>=5,{},{timeout:60000});

@@ -616,6 +616,9 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:middle;a
 .elo-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .elo-presets button{min-height:38px;padding:6px 0;border-radius:11px;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 .elo-presets button[aria-pressed="true"]{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.58);color:var(--accent)}
+/* Разбор на ПК: «Движок» и «Глубина» рядом, «Анализировать» ниже на всю ширину */
+.review-analyze-row:has(>#engineModeLabel:not([hidden])) #analyze,.review-analyze-row:has(>#engineModeLabel:not([hidden])) #stop{grid-column:1/-1}
+.engine-note{margin:-2px 0 8px;font-size:12.5px}
 
 /* Position editor */
 .position-editor .editor-board{width:min(100%,380px);margin:10px auto}
