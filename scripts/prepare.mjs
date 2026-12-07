@@ -1,5 +1,4 @@
 import {readdir, mkdir, copyFile} from 'node:fs/promises';
-import {join} from 'node:path';
 const root = new URL('../',import.meta.url);
 const bin = new URL('node_modules/stockfish/bin/',root);
 const files = await readdir(bin);

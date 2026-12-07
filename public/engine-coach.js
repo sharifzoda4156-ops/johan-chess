@@ -1,7 +1,7 @@
 // Built-in "Stockfish coach": explains moves, positions and whole games from data that is already on the device
 // (engine review records + deterministic board facts). No network, no token. Pure functions; Chess is injected.
 import {positionFeatures} from './position-features.js';
-import {MOVE_CLASS_MAP,displayScore,winChance} from './metrics.js';
+import {MOVE_CLASS_MAP,displayScore,gameAccuracy} from './metrics.js';
 
 const NAME={p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'};
 const NAME_ACC={p:'пешку',n:'коня',b:'слона',r:'ладью',q:'ферзя',k:'короля'};
@@ -107,7 +107,7 @@ export function explainGame({analysis,startFen,moves,color=null,white='Белы�
   const lines=[`Партия: ${white} — ${black}, результат ${result}.`];
   for(const s of sides){
     const rs=rows.filter(r=>r.color===s);if(!rs.length)continue;
-    const acc=rs.reduce((a,r)=>a+r.accuracy,0)/rs.length,n=k=>rs.filter(r=>r.kind===k).length;
+    const acc=gameAccuracy(analysis,s),n=k=>rs.filter(r=>r.kind===k).length;
     const bits=[['blunder','зевков'],['mistake','ошибок'],['miss','упущений'],['inaccuracy','неточностей'],['brilliant','блестящих'],['great','отличных']].map(([k,l])=>n(k)?`${n(k)} ${l}`:'').filter(Boolean);
     lines.push(`${WHO[s]}${color?' (ты)':''}: точность ${Math.round(acc)}%${bits.length?' · '+bits.join(', '):' · без грубых промахов'}.`);
   }
@@ -128,4 +128,3 @@ export function coachIntent(question){
   if(/партию|итог|все ошибки|главные ошибки|ошибки/.test(q)&&!/разбери ход|позици[юи] после/.test(q))return 'game';
   return 'current';
 }
-export const winPercent=s=>pct(winChance(s));

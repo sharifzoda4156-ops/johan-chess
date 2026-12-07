@@ -3,7 +3,7 @@
 export const NICK_RE=/^[a-z0-9_-]{1,40}$/;
 export const playerBase='https://api.chess.com/pub/player/';
 const monthsOf=archives=>(Array.isArray(archives)?archives:[]).slice(-3).reverse().map(a=>/\/(\d{4})\/(\d{2})$/.exec(a)).filter(Boolean).map(m=>'games/'+m[1]+'/'+m[2]);
-export const normalizeGame=g=>({pgn:g.pgn,white:g.white?.username,black:g.black?.username,whiteRating:g.white?.rating,blackRating:g.black?.rating,result:g.white?.result,ended:g.end_time,timeClass:g.time_class,url:g.url});
+const normalizeGame=g=>({pgn:g.pgn,white:g.white?.username,black:g.black?.username,whiteRating:g.white?.rating,blackRating:g.black?.rating,result:g.white?.result,ended:g.end_time,timeClass:g.time_class,url:g.url});
 export async function listGames(get,limit=30){
  const {archives}=await get('games/archives'),games=[];
  for(const path of monthsOf(archives)){

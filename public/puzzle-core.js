@@ -1,5 +1,5 @@
 import {parseUci} from './training-core.js';
-export const uci=m=>m.from+m.to+(m.promotion||'');
+const uci=m=>m.from+m.to+(m.promotion||'');
 export function preparePuzzle(p,Chess){
  if(!p||!(/^[A-Za-z0-9]{5}$/.test(p.id))||!Number.isInteger(p.rating)||!Array.isArray(p.themes)||!Array.isArray(p.moves)||p.moves.length<2||p.moves.length%2!==0)return null;
  try{

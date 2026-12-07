@@ -1,6 +1,6 @@
 import {NICK_RE,playerBase,listGames,findGamePgn} from './chesscom-archive.js';
 // GitHub Pages has no Node server. Keep Android and local server routes unchanged.
-export const isPages=()=>globalThis.document?.documentElement?.dataset.hosting==='pages';
+const isPages=()=>globalThis.document?.documentElement?.dataset.hosting==='pages';
 const catalog='https://raw.githubusercontent.com/sharifzoda4156-ops/johan-chess/puzzle-catalog/catalog.json';
 const release='https://github.com/sharifzoda4156-ops/johan-chess/releases/download/';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});

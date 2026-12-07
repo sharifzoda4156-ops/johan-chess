@@ -68,7 +68,7 @@ export function pieceGraphic(piece,previewTheme=null){
  return img;
 }
 
-export function applyBoardTheme(id){
+function applyBoardTheme(id){
  currentBoard=normalizeBoardTheme(id);
  const b=BOARD_THEMES[currentBoard],style=document.documentElement.style;
  style.setProperty('--light-square',b.light);
@@ -80,7 +80,7 @@ export function applyBoardTheme(id){
  return currentBoard;
 }
 
-export function applyTheme(id){
+function applyTheme(id){
  currentPiece=normalizeTheme(id);
  document.documentElement.dataset.boardTheme=currentPiece;
  for(const img of document.querySelectorAll('img[data-piece]'))img.src=pieceUrl(currentPiece,img.dataset.piece);

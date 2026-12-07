@@ -10,6 +10,7 @@ on:
       - 'test/**'
       - 'server.mjs'
       - 'package.json'
+      - 'eslint.config.js'
       - '.github/workflows/quality.yml'
   workflow_dispatch:
 permissions:
@@ -27,6 +28,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts
+      - name: Lint (undefined names, unused code)
+        run: npx eslint .
+      - name: Check unused exports
+        run: node scripts/check-unused-exports.mjs
       - name: Check JavaScript syntax
         run: find public lib scripts test -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
       - run: npm test

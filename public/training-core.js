@@ -1,12 +1,12 @@
 export const ELO_MIN=400,ELO_MAX=3000,ELO_STEP=50,DEFAULT_ELO=1200,ELO_PRESETS=[600,1000,1400,1800,2400],UCI_ELO_MIN=1320;
 const clampElo=e=>Math.max(ELO_MIN,Math.min(ELO_MAX,Math.round((Number.isFinite(Number(e))?Number(e):DEFAULT_ELO)/ELO_STEP)*ELO_STEP));
 export const normalizeElo=clampElo;
-export const ELO_TITLES=[[600,'Новичок'],[1000,'Начинающий'],[1400,'Любитель'],[1800,'Клубный игрок'],[2200,'Кандидат'],[2600,'Мастер'],[3001,'Супергроссмейстер']];
+const ELO_TITLES=[[600,'Новичок'],[1000,'Начинающий'],[1400,'Любитель'],[1800,'Клубный игрок'],[2200,'Кандидат'],[2600,'Мастер'],[3001,'Супергроссмейстер']];
 export function eloTitle(elo){return ELO_TITLES.find(([max])=>elo<max)[1];}
 // Таблица силы бота. >=1320: UCI_Elo; ниже: Skill Level 0–5 + ограничение глубины и времени.
 export function botStrength(elo){const e=clampElo(elo);if(e>=UCI_ELO_MIN)return {elo:e,limit:true,uciElo:e,skill:20,depth:null,movetime:null};const k=(e-ELO_MIN)/(1300-ELO_MIN),skill=Math.max(0,Math.min(5,Math.round(k*5)));return {elo:e,limit:false,uciElo:null,skill,depth:Math.max(1,Math.min(6,1+Math.round(k*5))),movetime:300};}
 // Миграция старого индекса уровня Stockfish (0..20) в Эло.
-export const LEGACY_LEVEL_ELO={0:600,3:900,6:1200,10:1600,15:2000,20:2600};
+const LEGACY_LEVEL_ELO={0:600,3:900,6:1200,10:1600,15:2000,20:2600};
 export const legacyLevelToElo=l=>LEGACY_LEVEL_ELO[l]??DEFAULT_ELO;
 export const CONTROLS={
  'free':{base:null,increment:0},

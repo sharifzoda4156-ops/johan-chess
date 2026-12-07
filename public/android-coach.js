@@ -6,6 +6,7 @@ import {confirmDialog} from './dialog.js';
 import {askCoach,getToken,setToken,tokenOk,resolveCoachAccount} from './coach-client.js';
 import {normalizeCoachStats} from './coach-training-stats.js';
 import {explainMove,explainPosition,explainGame,coachIntent} from './engine-coach.js';
+import {gameAccuracy} from './metrics.js';
 const $=id=>document.getElementById(id);
 const CONSENT_KEY='jc-coach-public-consent-v2:',MODEL='qwen3.5-9b';
 let localHistory=[],active=false,connected=false,pendingQuestion='', history=[], contextProvider=null,toolOptions=null,account='',scopeKey=null,visibleMessages=20,memory=normalizeMemory(null,Chess);
@@ -55,7 +56,7 @@ export function rememberGame(context){
  const g=context.game, own=g.color;if(!['w','b'].includes(own))return;
  const rs=(g.analysis||[]).filter(r=>r.color===own);
  const fingerprint=g.white+'|'+g.black+'|'+g.date+'|'+g.startFen+'|'+g.moves.join(' ');
- const record={id:fingerprint,source:g.source||'import',date:g.date,white:g.white,black:g.black,result:g.result,color:own,depth:g.depth,accuracy:rs.length?rs.reduce((a,r)=>a+r.accuracy,0)/rs.length:null,errors:rs.filter(r=>r.loss>=5).sort((a,b)=>b.loss-a.loss).slice(0,5).map(r=>({index:r.index,san:r.san,best:r.bestSan,loss:r.loss,label:r.label,pv:r.pv}))};
+ const record={id:fingerprint,source:g.source||'import',date:g.date,white:g.white,black:g.black,result:g.result,color:own,depth:g.depth,accuracy:rs.length?gameAccuracy(g.analysis,own):null,errors:rs.filter(r=>r.loss>=5).sort((a,b)=>b.loss-a.loss).slice(0,5).map(r=>({index:r.index,san:r.san,best:r.bestSan,loss:r.loss,label:r.label,pv:r.pv}))};
  try{const saved=getGames(context.user).filter(r=>r.id!==fingerprint);localStorage.setItem(key(context.user),JSON.stringify([record,...saved].slice(0,30)));}catch{}
 }
 function updateStudyFields(){

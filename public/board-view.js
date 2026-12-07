@@ -3,7 +3,7 @@ import {pieceGraphic} from './piece-art.js';
 // Keep the squares (and their event handlers) for the lifetime of each board.
 const boards=new WeakMap();
 const key=p=>p?p.color+p.type.toUpperCase():'';
-export const reducedMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
+const reducedMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
 export const scrollBehavior=()=>reducedMotion()?'auto':'smooth';
 // Snappy Chess.com-like slide durations; durations below 55 ms snap immediately.
 export const MOVE_SPEEDS=Object.freeze({slow:340,medium:180,fast:95,none:0});

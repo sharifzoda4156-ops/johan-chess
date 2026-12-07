@@ -12,7 +12,7 @@ function arrow(svg,move,flip,color){
  const line=document.createElementNS(NS,'line');for(const [k,v] of Object.entries({x1:x,y1:y,x2:baseX,y2:baseY,stroke:color,'stroke-width':.16,'stroke-linecap':'round'}))line.setAttribute(k,v);
  const tip=document.createElementNS(NS,'polygon');tip.setAttribute('points',endX+','+endY+' '+(baseX-uy*.20)+','+(baseY+ux*.20)+' '+(baseX+uy*.20)+','+(baseY-ux*.20));tip.setAttribute('fill',color);svg.append(line,tip);
 }
-export function renderMiniBoard(card){
+function renderMiniBoard(card){
  const root=elem('section','mini-position'),title=elem('h3',null,card.label+(card.classification?' · '+card.classification:'')),board=elem('div','mini-board'),controls=elem('div','mini-controls'),info=elem('div','mini-info');
  const modes=[['before','До хода'],['played',card.historical?'Ход в партии':'Твой ход'],['best','Лучший']],buttons=[];
  const flip=card.orientation==='b';

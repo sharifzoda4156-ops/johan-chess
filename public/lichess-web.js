@@ -2,8 +2,8 @@
 // Mirrors the Android Lichess bridge contract so online.js works identically on Web & Android.
 import {finishedStatus,matchControl,validNick,validGameId} from './online-core.js';
 
-export const LICHESS_HOST='https://lichess.org';
-export const WEB_CLIENT_ID='johan-chess-web';
+const LICHESS_HOST='https://lichess.org';
+const WEB_CLIENT_ID='johan-chess-web';
 export const WEB_SESSION_KEY='jc-lichess-web-v1';
 export const WEB_PKCE_KEY='jc-lichess-pkce-v1';
 const SCOPES='board:play challenge:read challenge:write follow:read follow:write';
@@ -16,7 +16,7 @@ export function base64Url(bytes){
  return b64.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 
-export function randomVerifier(cryptoApi=globalThis.crypto){
+function randomVerifier(cryptoApi=globalThis.crypto){
  const bytes=new Uint8Array(32);
  cryptoApi.getRandomValues(bytes);
  return base64Url(bytes);

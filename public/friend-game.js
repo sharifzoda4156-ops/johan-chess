@@ -1,10 +1,11 @@
 // Zero-login Play with a Friend controller: Guest ID + local SVG QR code + WebRTC P2P/WSS live board.
 import {Chess} from './chess.js';
+import {createMoveInput,bindPromotionButtons} from './board-controller.js';
 import {renderBoardView,clearBoardView,decoratePromotionButtons,getBoardMotion,setBoardMotion} from './board-view.js';
 import {findKingSquare,renderMaterial} from './material.js';
 import {playSound,soundForMove,isSoundEnabled,saveSoundEnabled} from './sound.js';
 import {confirmDialog} from './dialog.js';
-import {CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,parseUci} from './training-core.js';
+import {CONTROLS,opposite,resultFor,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,parseUci} from './training-core.js';
 import {getGuestIdentitySync,loadGuestIdentity,setGuestName} from './guest-id.js';
 import {qrToSvg} from './qr-svg.js';
 import {generateRoomId,normalizeRoomControl,buildFriendInviteUrl,parseFriendInvite,createFriendTransport} from './friend-core.js';
@@ -13,7 +14,7 @@ const $=id=>document.getElementById(id);
 
 export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}){
  let guest=getGuestIdentitySync();
- let transport=null,room=null,session=null,timer=null,helloTimer=null,selected=null,promotions=[],optionsOpen=false,chatOpen=false,incomingDraw=false;
+ let transport=null,room=null,session=null,timer=null,helloTimer=null,optionsOpen=false,chatOpen=false,incomingDraw=false;
  const status=t=>{if($('friendStatus'))$('friendStatus').textContent=t;if($('friendTurn'))$('friendTurn').textContent=t;};
 
  function syncGuestUI(){
@@ -120,7 +121,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
   const clamped=Math.max(0,Math.min(s.frames.length-1,n));
   s.viewPly=clamped>=s.frames.length-1?null:clamped;
   if(s.viewPly===null)s.hasUnreadMove=false;
-  selected=null;promotions=[];
+  input.reset();
   draw();
  }
 
@@ -131,10 +132,10 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
   const displayGame=viewing?new Chess(frame.fen):s.game;
   const rows=displayGame.board(),flip=(s.color==='b')!==s.flipped;
   const myTurn=!viewing&&!s.done&&s.game.turn()===s.color;
-  const targets=myTurn&&selected&&!promotions.length?s.game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+  const targets=myTurn?input.targets():[];
   renderBoardView($('friendBoard'),{
-   rows,flip,interactive:true,disabled:viewing||s.done||!myTurn||!!promotions.length,
-   onClick:click,onDrop:drop,selected:myTurn?selected:null,targets,last:frame.last,
+   rows,flip,interactive:true,disabled:viewing||s.done||!myTurn||!!input.promotions.length,
+   onClick:input.click,onDrop:input.drop,selected:myTurn?input.selected:null,targets,last:frame.last,
    checkSquare:displayGame.isCheck()?findKingSquare(rows,displayGame.turn()):null,
    animateMoves:viewing?[]:animateMoves,
   });
@@ -142,8 +143,8 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
   $('friendTop').textContent=(topColor===s.color?s.myName:s.oppName)+' ('+(topColor==='w'?'Белые':'Чёрные')+')';
   $('friendBottom').textContent=(bottomColor===s.color?s.myName:s.oppName)+' ('+(bottomColor==='w'?'Белые':'Чёрные')+')';
   renderMaterial($('friendTopMat'),rows,topColor);renderMaterial($('friendBottomMat'),rows,bottomColor);
-  if(promotions.length)decoratePromotionButtons($('friendPromotion'),s.color,'friendPromote');
-  if($('friendPromotion'))$('friendPromotion').hidden=!promotions.length;
+  if(input.promotions.length)decoratePromotionButtons($('friendPromotion'),s.color,'friendPromote');
+  if($('friendPromotion'))$('friendPromotion').hidden=!input.promotions.length;
   if($('friendLivePill'))$('friendLivePill').hidden=!viewing;
   if($('friendDrawBanner'))$('friendDrawBanner').hidden=!incomingDraw||s.done;
   const total=s.frames.length-1,curPly=viewing?s.viewPly:total;
@@ -159,7 +160,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
 
  function finish(end,{notifyPeer=false}={}){
   const s=session;if(!s||s.done)return;
-  s.done=true;s.end=end;incomingDraw=false;selected=null;promotions=[];
+  s.done=true;s.end=end;incomingDraw=false;input.reset();
   stopClock();
   s.game.setHeader('Result',end.result);
   const pgn=s.game.pgn();
@@ -199,7 +200,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
   s.sans.push(played.san);
   s.ucis.push(played.from+played.to+(played.promotion||''));
   s.frames.push({fen:s.game.fen(),last:played});
-  selected=null;promotions=[];incomingDraw=false;
+  input.reset();incomingDraw=false;
   if(s.viewPly!==null)s.hasUnreadMove=true;
   playSound(soundForMove(played,s.game));
   if(local){
@@ -215,24 +216,13 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
   return true;
  }
 
- function drop(from,to){
-  const s=session;if(!s||s.done||s.game.turn()!==s.color||promotions.length)return;
-  const ms=s.game.moves({square:from,verbose:true}).filter(m=>m.to===to);
-  if(ms.length>1){promotions=ms;draw();return;}
-  if(ms.length===1)applyMove(ms[0],{local:true,via:'drag'});
- }
-
- function click(sq){
-  const s=session;if(!s||s.done||s.game.turn()!==s.color||promotions.length)return;
-  if(selected){
-   const ms=s.game.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
-   if(ms.length>1){promotions=ms;draw();return;}
-   if(ms.length===1){applyMove(ms[0],{local:true,via:'tap'});return;}
-  }
-  const p=s.game.get(sq);
-  selected=p?.color===s.color&&selected!==sq?sq:null;
-  draw();
- }
+ const input=createMoveInput({
+  chess:()=>session?.game,
+  canMove:()=>!!session&&!session.done&&session.game.turn()===session.color,
+  ownColor:()=>session.color,
+  onMove:(m,via)=>applyMove(m,{local:true,via}),
+  onChange:()=>draw()
+ });
 
  function beginMatch({myColor,myName,oppName,control}){
   if(helloTimer){clearInterval(helloTimer);helloTimer=null;}
@@ -252,7 +242,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
    sans:[],ucis:[],frames:[{fen:g.fen(),last:null}],viewPly:null,hasUnreadMove:false,
    done:false,end:null,pgn:'',chat:[]
   };
-  selected=null;promotions=[];incomingDraw=false;
+  input.reset();incomingDraw=false;
   setOptionsOpen(false);setChatOpen(false);
   if($('friendChatBadge'))$('friendChatBadge').hidden=true;
   if($('friendResultCard'))$('friendResultCard').hidden=true;
@@ -268,7 +258,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
 
  function exitMatch(toHome=false){
   stopClock();cleanupTransport();
-  session=null;room=null;selected=null;promotions=[];incomingDraw=false;
+  session=null;room=null;input.reset();incomingDraw=false;
   setOptionsOpen(false);setChatOpen(false);
   if($('friendGame'))$('friendGame').hidden=true;
   if($('friendLobby'))$('friendLobby').hidden=false;
@@ -433,11 +423,7 @@ export function initFriendGame({canStart,lock,unlock,review,goHome,onOpenFriend}
  if($('friendPrevMove'))$('friendPrevMove').onclick=()=>{const s=session;if(!s)return;const cur=s.viewPly===null?s.frames.length-1:s.viewPly;jumpPly(cur-1);};
  if($('friendNextMove'))$('friendNextMove').onclick=()=>{const s=session;if(!s)return;const cur=s.viewPly===null?s.frames.length-1:s.viewPly;jumpPly(cur+1);};
  if($('friendLivePill'))$('friendLivePill').onclick=()=>{if(session)jumpPly(session.frames.length-1);};
- for(const p of ['q','r','b','n']){
-  const b=$('friendPromote'+p);
-  if(b)b.onclick=()=>{const m=promotions.find(x=>x.promotion===p);if(m)applyMove(m,{local:true,via:'tap'});};
- }
- if($('friendPromotionCancel'))$('friendPromotionCancel').onclick=()=>{promotions=[];draw();};
+ bindPromotionButtons($,'friendPromote','friendPromotionCancel',input);
  const openReview=()=>{
   const pgn=session?.pgn,myName=session?.myName;
   if(!pgn)return;

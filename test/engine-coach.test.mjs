@@ -48,3 +48,11 @@ test('intent routing',()=>{
  assert.equal(coachIntent('Разбери ход 3. e4 (Ошибка)'),'current');
  assert.equal(coachIntent('Объясни идеи дебютной линии Lichess C50'),'opening');
 });
+test('game summary uses the same Lichess accuracy as the review screen',async()=>{
+ const {gameAccuracy}=await import('../public/metrics.js');
+ const start=new Chess().fen();
+ const a=[{...rec(start,'e4','d2d4',{kind:'mistake',label:'Ошибка',loss:12,accuracy:30}),index:0},{...rec(start,'e4','d2d4',{kind:'best',label:'Лучший',loss:0,accuracy:95}),index:2}];
+ const expected=Math.round(gameAccuracy(a,'w'));
+ assert.notEqual(expected,63,'differs from the old plain average, so the test is meaningful');
+ assert.match(text(explainGame({analysis:a,startFen:start,moves:['e4'],color:'w',result:'*'},Chess)),new RegExp('точность '+expected+'%'));
+});

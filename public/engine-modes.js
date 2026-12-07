@@ -3,8 +3,8 @@
 export const ENGINE_MODE_KEY='jc-engine-mode-v1';
 export const STRONG_DIR='./engine-strong/';
 export const STRONG_SIZE_MB=113;
-export const LITE_DEPTHS=[10,13,16];
-export const STRONG_DEPTHS=[18,20,22];
+const LITE_DEPTHS=[10,13,16];
+const STRONG_DEPTHS=[18,20,22];
 export const LITE_LIVE_DEPTH=22,STRONG_LIVE_DEPTH=40;
 export const normalizeMode=v=>v==='strong'?'strong':'lite';
 

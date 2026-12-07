@@ -1,8 +1,8 @@
 // Independent local XP ledger, not a chess rating.
-export const ranks=['Пешка','Конь','Слон','Ладья','Ферзь','Мастер','Маэстро','Легенда'];
+const ranks=['Пешка','Конь','Слон','Ладья','Ферзь','Мастер','Маэстро','Легенда'];
 const idOk=id=>typeof id==='string'&&/^[A-Za-z0-9]{5}$/.test(id);
 export function dayKey(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-export function dayNumber(d){if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN;const t=Date.parse(d+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?t/86400000:NaN;}
+function dayNumber(d){if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN;const t=Date.parse(d+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?t/86400000:NaN;}
 export const shiftDay=(d,n)=>new Date((dayNumber(d)+n)*86400000).toISOString().slice(0,10);
 export function dailyOrder(rows,day){
  const n=dayNumber(day);if(!Number.isFinite(n))return [];
