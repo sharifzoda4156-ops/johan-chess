@@ -198,7 +198,8 @@ try{
   // Direct Bot Setup ("Игра с ботом") from Home lobby (no duplicate intermediate Play Hub) + Drag & Drop
   await page.locator('[data-tab="home"]').click();
   await page.locator('.lobby-actions [data-go="play-bot"]').first().click();
-  assert.equal(await page.locator('#playTopbarTitle').textContent(),'Игра с ботом');
+  assert.equal(await page.locator('#playBotSheet h2').textContent(),'Игра с ботом');
+  assert.equal(await page.locator('[data-screen=play]>.screen-back').isVisible(),true,'Bot setup uses the shared sub-screen back link');
   await page.locator('#playElo').fill('600');
   assert.equal(await page.locator('#playEloValue').textContent(),'~600');
   assert.equal(await page.locator('#playEloPresets [data-elo="2400"]').isVisible(),true);

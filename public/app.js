@@ -612,12 +612,6 @@ function askCoachFromReview(){
  $('aiPanel')?.scrollIntoView({behavior:scrollBehavior()});
 }
 if($('reviewAskCoach'))$('reviewAskCoach').onclick=askCoachFromReview;
-function makeCoachAskButton(){
- const btn=elem('button','Тренер','coach-ask-btn');
- btn.type='button';
- btn.onclick=askCoachFromReview;
- return btn;
-}
 function renderCoach(){
  const el=$('coach');el.replaceChildren();
  const curChess=currentDisplayChess();
@@ -659,7 +653,6 @@ function renderCoach(){
    actions.append(retryBtn);
   }
  }
- actions.append(makeCoachAskButton());
  el.append(info,actions);
 }
 let renderedMoves=null,moveRows=[];
