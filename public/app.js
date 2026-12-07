@@ -22,6 +22,8 @@ import {Chess} from './chess.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
 import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
 import {enginePath} from './engine-path.js';
+import {LITE_LIVE_DEPTH,STRONG_LIVE_DEPTH} from './engine-modes.js';
+import {initEngineSettings} from './engine-settings.js';
 import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
@@ -33,7 +35,7 @@ const engineHub=new EngineHub(enginePath);let engineStatus=null;
 engineHub.onProgress(p=>engineStatus?.(formatEngineProgress(p)));
 function engineRun(task,priority,signal,onStatus){engineStatus=onStatus||null;return engineHub.run(task,{priority,signal}).finally(()=>{if(engineStatus===onStatus)engineStatus=null;});}
 // Live analysis: while the review board is on screen Stockfish keeps thinking about the shown position.
-const LIVE_DEPTH=22,LIVE_LINES=3,LIVE_KEY='jc-live-analysis-v1';
+let liveDepth=LITE_LIVE_DEPTH,engineSettings=null;const LIVE_LINES=3,LIVE_KEY='jc-live-analysis-v1';
 let liveOn=(()=>{try{return localStorage.getItem(LIVE_KEY)!=='off';}catch{return true;}})(),live=null,liveFrame=0,liveArrow=null;
 initThemes();initBoardMotion();initSoundSetting();
 const navigation=initNavigation();
@@ -118,14 +120,14 @@ function syncLive(){
  const fen=c.fen();
  if(live?.fen===fen&&!live.error&&(engineHub.live?.fen===fen||!live.running)){renderLivePanel();return;}
  const state=live={fen,side:c.turn(),depth:0,lines:[],running:true,error:false};
- engineHub.setLive({fen,multiPv:Math.min(LIVE_LINES,c.moves().length),depth:LIVE_DEPTH,
+ engineHub.setLive({fen,multiPv:Math.min(LIVE_LINES,c.moves().length),depth:liveDepth,
   onUpdate:snap=>{if(live!==state)return;state.depth=snap.depth;state.lines=snap.lines;scheduleLiveRender();},
   onDone:()=>{if(live===state){state.running=false;scheduleLiveRender();}},
   onError:()=>{if(live===state){state.running=false;state.error=true;scheduleLiveRender();}}});
  renderLivePanel();
 }
 function liveFor(fen){return liveOn&&live&&live.fen===fen&&live.lines.length?live:null;}
-function scheduleLiveRender(){
+function scheduleLiveRender(){engineSettings?.refreshNote();
  if(liveFrame)return;
  const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const best=c?liveFor(c.fen())?.lines[0]?.move||null:null;if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}};
  liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
@@ -259,7 +261,7 @@ function syncAnalyzeButton(){
 }
 $('pgn').addEventListener('input',syncAnalyzeButton);
 $('pgn').addEventListener('change',syncAnalyzeButton);
-function setBusy(v){busy=v;for(const id of ['fetch','load','games','user','depth'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);syncLive();}
+function setBusy(v){busy=v;if(!v)engineSettings?.refreshNote();for(const id of ['fetch','load','games','user','depth','engineMode'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);syncLive();}
 function pvToSan(fen,pvUci,limit=8){
  const c=new Chess(fen),out=[];
  for(const u of (pvUci||[]).slice(0,limit)){
@@ -861,6 +863,8 @@ document.addEventListener('jc-account',e=>{accountStatus=e.detail;refreshProfile
 $('profileConnect').onclick=()=>{if(onlineLocked)return;navigation.show('account');};
 refreshProfile();
 const puzzleUI=initPuzzles(()=>$('user').value.trim());
+engineSettings=initEngineSettings({$,litePath:enginePath,apply:cfg=>{engineHub.setLive(null);live=null;liveDepth=cfg.strong?STRONG_LIVE_DEPTH:LITE_LIVE_DEPTH;engineHub.configure(cfg.path,cfg.options);syncLive();}});
+engineHub.onProgress(p=>{if(!engineHub.ready)engineSettings.progress(formatEngineProgress(p));});
 initCoach(coachContext,{Engine,enginePath,onlineLocked:()=>onlineLocked,canAnalyze:()=>!onlineLocked&&!busy&&!importing&&!training?.active(),trainingStats:user=>profileStats(readLocal('jc-training-history-v1'),readLocal('jc-coach-games:'+String(user||'').trim().toLowerCase()),user,Chess)});
 training=initTraining({
  canStart:()=>!onlineLocked&&!busy&&!importing,

@@ -6,13 +6,16 @@
 // 4. Falls back to stockfish-18-asm.js (when provided on Web Pages) on devices without WASM SIMD.
 (function(){
  const CACHE_NAME='jc-stockfish-v18';
- const DEFAULT_WASM_BYTES=7295411;
+ const DEFAULT_WASM_BYTES=/stockfish-18(?:-single)?\.js/.test(String(self.location.hash?decodeURIComponent(self.location.hash.split(',')[1]||''):''))?113007340:7295411;
  const SIMD_TEST=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]);
 
  const parts=String(self.location.hash||'').replace(/^#/,'').split(',');
  const wasmUrl=decodeURIComponent(parts[0]||'');
  const jsUrl=decodeURIComponent(parts[1]||'');
  const asmUrl=decodeURIComponent(parts[2]||'');
+
+ // Поток многопоточного Stockfish: движок сам создаёт такие воркеры с адресом '#<wasm>,worker'.
+ if(parts[1]==='worker'){importScripts(wasmUrl.replace(/\.wasm(?:[?#].*)?$/i,'.js'));return;}
 
  const queued=[];
  let booted=false;

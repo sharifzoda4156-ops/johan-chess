@@ -62,6 +62,12 @@ export async function buildPages({root=new URL('../',import.meta.url),out=new UR
   await cp(asmSrc,join(outDir,'engine','stockfish-18-asm.js'));
  }catch{}
 
+ // Сильный движок для ПК (полная сеть, одно- и многопоточная сборки): только в веб-версии, в Android не попадает.
+ await mkdir(join(outDir,'engine-strong'),{recursive:true});
+ for(const f of ['stockfish-18-single.js','stockfish-18-single.wasm','stockfish-18.js','stockfish-18.wasm']){
+  try{await cp(fileURLToPath(new URL('node_modules/stockfish/bin/'+f,root)),join(outDir,'engine-strong',f));}catch{}
+ }
+
  const htmlFile=join(outDir,'index.html');
  const html=await readFile(htmlFile,'utf8');
  await writeFile(htmlFile,stampHtml(html,version));

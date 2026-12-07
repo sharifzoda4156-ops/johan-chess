@@ -46,9 +46,9 @@ export function warmEngineCache(path){
 }
 
 export class Engine{
- constructor(path,{onProgress}={}){
+ constructor(path,{onProgress,threads=1,hash=32}={}){
   if(onlineBlocked)throw Error('Stockfish недоступен во время онлайн-партии');
-  this.closed=false;this.multiPv=1;this.bootError=null;this.onProgress=typeof onProgress==='function'?onProgress:null;
+  this.closed=false;this.multiPv=1;this.threads=Math.max(1,Math.floor(threads)||1);this.hash=Math.max(16,Math.floor(hash)||32);this.bootError=null;this.onProgress=typeof onProgress==='function'?onProgress:null;
   this.worker=new Worker(resolveWorkerUrl(path));
   running.add(this);this.waiter=null;
   this.worker.onmessage=e=>{
@@ -91,7 +91,8 @@ export class Engine{
  async init(onProgress){
   if(typeof onProgress==='function')this.onProgress=onProgress;
   await this.wait('uci',l=>l==='uciok',60000);
-  this.worker.postMessage('setoption name Hash value 32');
+  if(this.threads>1)this.worker.postMessage('setoption name Threads value '+this.threads);
+  this.worker.postMessage('setoption name Hash value '+this.hash);
   this.worker.postMessage('setoption name MultiPV value 1');
   this.multiPv=1;
   await this.wait('isready',l=>l==='readyok');
@@ -134,17 +135,19 @@ export function liveSnapshot(byRank){
  return lines.length?{depth:lines[0].depth,lines:lines.map(l=>({move:l.pv[0]||'',score:l.score,depth:l.depth,pv:l.pv}))}:null;
 }
 export class EngineHub{
- constructor(path,{create,liveDelay=0}={}){
-  this.path=path;this.create=create||((p,o)=>new Engine(p,o));this.liveDelay=liveDelay;
+ constructor(path,{create,liveDelay=0,engineOptions={}}={}){
+  this.path=path;this.engineOptions=engineOptions;this.create=create||((p,o)=>new Engine(p,o));this.liveDelay=liveDelay;
   this.engine=null;this.booting=null;this.queue=[];this.active=null;this.live=null;this.liveTimer=null;this.progress=new Set();
  }
  get ready(){return !!this.engine&&!this.engine.closed&&!this.engine.bootError&&!this.booting;}
  onProgress(fn){this.progress.add(fn);return ()=>this.progress.delete(fn);}
+ // Смена движка (лёгкий/сильный): текущий экземпляр закрывается, следующий запрос создаст новый.
+ configure(path,engineOptions={}){if(this.path===path&&JSON.stringify(this.engineOptions)===JSON.stringify(engineOptions))return false;this.path=path;this.engineOptions=engineOptions;this.reset();return true;}
  ensure(){
   if(this.ready)return Promise.resolve(this.engine);
   if(this.engine&&!this.booting)this.reset();
   if(!this.booting){
-   const engine=this.create(this.path,{onProgress:p=>{for(const fn of this.progress){try{fn(p);}catch{}}}});
+   const engine=this.create(this.path,{...this.engineOptions,onProgress:p=>{for(const fn of this.progress){try{fn(p);}catch{}}}});
    this.engine=engine;
    this.booting=engine.init().then(()=>engine,err=>{this.drop(engine);throw err;}).finally(()=>{this.booting=null;});
   }
