@@ -97,8 +97,9 @@ export class Engine{
   await this.wait('isready',l=>l==='readyok');
  }
  async setSkill(level){if(!Number.isInteger(level)||level<0||level>20)throw Error('Некорректная сложность');this.worker.postMessage('setoption name UCI_LimitStrength value false');this.worker.postMessage('setoption name Skill Level value '+level);await this.wait('isready',l=>l==='readyok');}
+ async setStrength(st){this.worker.postMessage('setoption name UCI_LimitStrength value '+(st.limit?'true':'false'));if(st.limit)this.worker.postMessage('setoption name UCI_Elo value '+st.uciElo);else this.worker.postMessage('setoption name Skill Level value '+st.skill);await this.wait('isready',l=>l==='readyok');}
  async setMultiPv(count){const n=Math.max(1,Math.min(5,Number(count)||1));if(this.multiPv===n)return;this.worker.postMessage('setoption name MultiPV value '+n);this.multiPv=n;await this.wait('isready',l=>l==='readyok');}
- async choose(fen,moves,milliseconds){await this.setMultiPv(1);this.worker.postMessage('position fen '+fen+(moves.length?' moves '+moves.join(' '):''));const line=await this.wait('go movetime '+Math.max(1,Math.floor(milliseconds)),l=>l.startsWith('bestmove '),30000);return line.split(/\s+/)[1];}
+ async choose(fen,moves,milliseconds,depth){await this.setMultiPv(1);this.worker.postMessage('position fen '+fen+(moves.length?' moves '+moves.join(' '):''));const line=await this.wait('go '+(depth?'depth '+depth+' ':'')+'movetime '+Math.max(1,Math.floor(milliseconds)),l=>l.startsWith('bestmove '),30000);return line.split(/\s+/)[1];}
  async search(fen,moves,depth,only){await this.setMultiPv(1);let info=null;this.worker.postMessage('position fen '+fen+(moves.length?' moves '+moves.join(' '):''));const line=await this.wait('go depth '+depth+(only?' searchmoves '+only:''),l=>l.startsWith('bestmove '),120000,l=>{const x=parseInfo(l);if(x&&(!info||x.depth>=info.depth))info=x;});if(!info)throw Error('Нет оценки движка: '+line);return {...info,best:line.split(/\s+/)[1]};}
  async searchMulti(fen,moves,depth,count=2){
   await this.setMultiPv(count);

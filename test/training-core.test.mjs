@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Chess} from 'chess.js';
-import {makeClock,remaining,nextClock,clockText,liveClockText,terminal,flagResult,adaptiveLevel,parseUci} from '../public/training-core.js';
+import {makeClock,remaining,nextClock,clockText,liveClockText,terminal,flagResult,adaptiveElo,botStrength,normalizeElo,eloTitle,legacyLevelToElo,parseUci} from '../public/training-core.js';
 test('clock charges moving side, gives increment only on legal move and detects flag',()=>{
  const c=makeClock('15+10','w',1000);
  assert.deepEqual(remaining(c,3000),{w:898000,b:900000});
@@ -25,9 +25,17 @@ test('timeout with bare king is draw; ordinary timeout loses',()=>{
  assert.equal(flagResult(new Chess(),'w').result,'0-1');
  assert.equal(flagResult(new Chess('7k/8/8/8/8/8/P7/K7 w - - 0 1'),'w').result,'1/2-1/2');
 });
-test('adaptive strength stays within bounds and draws retain level',()=>{
- assert.equal(adaptiveLevel(0,'0-1','w'),0);assert.equal(adaptiveLevel(5,'1-0','w'),5);
- assert.equal(adaptiveLevel(2,'0-1','b'),3);assert.equal(adaptiveLevel(2,'1-0','b'),1);assert.equal(adaptiveLevel(2,'1/2-1/2','b'),2);
+test('adaptive Elo moves by 100 within 400..3000',()=>{
+ assert.equal(adaptiveElo(400,'0-1','w'),400);assert.equal(adaptiveElo(3000,'1-0','w'),3000);
+ assert.equal(adaptiveElo(1000,'0-1','b'),1100);assert.equal(adaptiveElo(1000,'1-0','b'),900);assert.equal(adaptiveElo(1000,'1/2-1/2','b'),1000);
+ assert.equal(legacyLevelToElo(10),1600);assert.equal(legacyLevelToElo(7),1200);
+});
+test('botStrength maps Elo to engine options',()=>{
+ assert.deepEqual(botStrength(1400),{elo:1400,limit:true,uciElo:1400,skill:20,depth:null,movetime:null});
+ assert.equal(botStrength(9999).uciElo,3000);assert.equal(normalizeElo(1234),1250);assert.equal(normalizeElo('x'),1200);
+ const lo=botStrength(400),hi=botStrength(1300),mid=botStrength(1300);
+ assert.equal(lo.limit,false);assert.equal(lo.skill,0);assert.equal(lo.depth,1);assert.equal(hi.skill,5);assert.equal(hi.depth,6);assert.equal(mid.limit,false);assert.ok(lo.movetime<=300);
+ assert.equal(botStrength(1350).limit,true);assert.equal(eloTitle(1200),'Любитель');
 });
 test('UCI moves and underpromotion parse strictly',()=>{
  assert.deepEqual(parseUci('a7a8n'),{from:'a7',to:'a8',promotion:'n'});assert.deepEqual(parseUci('e2e4'),{from:'e2',to:'e4'});assert.throws(()=>parseUci('(none)'));
