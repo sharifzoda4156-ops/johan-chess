@@ -16,7 +16,8 @@ import {initFriendGame} from './friend-game.js';
 import {initGameShare,saveNativeFile} from './game-share.js';
 import {parseFenInput} from './share-core.js';
 import {hasOpenDialog,closeOpenDialog} from './dialog.js';
-import {initCoach,rememberGame,coachBusy} from './android-coach.js';
+import {initCoach,rememberGame,coachBusy,coachIsLocal} from './android-coach.js';
+const autoAsk=()=>{if(coachIsLocal())$('aiAsk').click();};
 import {Chess} from './chess.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
 import {Engine,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
@@ -482,6 +483,7 @@ function askCoachFromReview(){
   $('aiQuestion').value=prompt;
   $('aiQuestion').dispatchEvent(new Event('input'));
   $('aiQuestion').focus();
+  autoAsk();
  }
  $('aiPanel')?.scrollIntoView({behavior:scrollBehavior()});
 }
@@ -798,14 +800,14 @@ gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!tra
 initStudyLibrary({
  openGame:(pgn,row)=>{if(busy||importing||training?.active()){$('studyLibraryStatus').textContent='Дождись завершения текущей игры или анализа.';return;}navigation.show('review');if(load(pgn,row))openReviewBoard(true);},
  practiceEndgame:theme=>{puzzleUI.selectTheme(theme);navigation.show('puzzles');},
- askOpening:row=>{navigation.show('coach');$('aiQuestion').value='Объясни идеи и типичные планы дебютной линии Lichess '+row.eco+' '+row.name+': '+row.pgn+'. Не придумывай дополнительные проверенные варианты.';$('aiQuestion').focus();},
+ askOpening:row=>{navigation.show('coach');$('aiQuestion').value='Объясни идеи и типичные планы дебютной линии Lichess '+row.eco+' '+row.name+': '+row.pgn+'. Не придумывай дополнительные проверенные варианты.';$('aiQuestion').focus();autoAsk();},
  playOpening:(fen,color)=>{if(!busy&&!importing&&!training?.active())training.startReplay(fen,color);else $('studyLibraryStatus').textContent='Дождись окончания текущей работы.';}
 });
 $('askReview').onclick=()=>{
  if(onlineLocked||!game||training.active()||!results.length)return;
  navigation.show('coach');
  $('aiQuestion').value=historical?'Разбери историческую партию '+historical.title+'. Объясни ключевые идеи, сильные ходы и критические ошибки обеих сторон по анализу Stockfish. Покажи мини-доски и выводы для моей игры.':'Разбери мою партию по данным Stockfish. Выдели главные ошибки, объясни их причины и предложи конкретную тренировку. Задай мне вопрос о том, что я рассчитывал в критической позиции.';
- $('aiPanel').scrollIntoView({behavior:scrollBehavior()});$('aiQuestion').focus();
+ $('aiPanel').scrollIntoView({behavior:scrollBehavior()});$('aiQuestion').focus();autoAsk();
 };
 if(!globalThis.JohanNative)setTimeout(()=>{if(!onlineLocked)warmEngineCache(enginePath);},1500);
 
