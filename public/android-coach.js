@@ -47,7 +47,7 @@ function localAsk(question){
  localHistory.push({role:'user',content:question},{role:'assistant',content,parts:a.parts});localHistory=localHistory.slice(-40);
  $('aiQuestion').value='';pendingQuestion='';showHistory();say('');
 }
-function syncChat(){const ok=ready();$('aiSetup').hidden=ok;$('aiChat').hidden=false;$('aiSetupText').textContent=!connected?'Это встроенный тренер Stockfish: работает на устройстве, без токена и интернета. Хочешь свободный диалог с ИИ — подключи расширенного тренера (необязательно).':!active?'Разреши отправку данных в GitHub Actions в настройках, чтобы включить ИИ-тренера.':'ИИ-тренер пока недоступен. Проверь настройки.';for(const id of ['aiContinue','aiMakePlan'])$(id).hidden=!ok;for(const id of ['aiLocalMove','aiLocalGame'])$(id).hidden=ok;$('aiAsk').disabled=busy;if(!busy)showHistory();}
+function syncChat(){const ok=ready();$('aiSetup').hidden=ok;$('aiChat').hidden=false;$('aiSetupText').textContent=!connected?'Это встроенный тренер Stockfish: работает на устройстве, без токена и интернета. Хочешь свободный диалог с ИИ — подключи расширенного тренера в настройках ⚙ (необязательно).':!active?'Разреши отправку данных в GitHub Actions в настройках, чтобы включить ИИ-тренера.':'ИИ-тренер пока недоступен. Проверь настройки.';for(const id of ['aiContinue','aiMakePlan'])$(id).hidden=!ok;for(const id of ['aiLocalMove','aiLocalGame'])$(id).hidden=ok;$('aiAsk').disabled=busy;if(!busy)showHistory();}
 function key(user){return 'jc-coach-games:'+String(user||'').toLowerCase().trim();}
 function getGames(user){try{return JSON.parse(localStorage.getItem(key(user))||'[]');}catch{return [];}}
 export function rememberGame(context){

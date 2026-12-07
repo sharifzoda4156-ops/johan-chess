@@ -19,24 +19,10 @@ function outcomeTitle(end,color){
  return end.result===resultFor(color)?'Победа!':'Поражение';
 }
 export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnline}){
- let session=null,serial=0,selected=null,promotions=[],timer=null,finished=null,view='hub',botReturnTo='home',hint=null,optionsOpen=false,chatOpen=false;
+ let session=null,serial=0,selected=null,promotions=[],timer=null,finished=null,hint=null,optionsOpen=false,chatOpen=false;
  const status=t=>{$('playStatus').textContent=t;$('playGameStatus').textContent=t;};
  const TIME_LABELS={'1+0':'1 | 0 · Пуля','2+1':'2 | 1 · Пуля','3+0':'3 | 0 · Блиц','3+2':'3 | 2 · Блиц','5+0':'5 | 0 · Блиц','5+3':'5 | 3 · Блиц','10+0':'10 минут','10+5':'10 | 5 · Рапид','15+10':'15 | 10','30+0':'30 минут',free:'Без часов'};
- function historyList(){
-  const select=$('playHistory');select.replaceChildren();
-  const all=readHistory();
-  all.forEach((g,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=g.date+' · '+g.result+' · SF '+(g.elo||g.level);select.append(o);});
-  select.disabled=!all.length||!!session;$('playOpenHistory').disabled=select.disabled;
- }
- function setView(next,from='home'){if(next==='bot')syncElo();
-  view=next==='bot'?'bot':'hub';
-  if(view==='bot')botReturnTo=from;
-  if($('playHub'))$('playHub').hidden=view!=='hub';
-  if($('playBotSheet'))$('playBotSheet').hidden=view!=='bot';
-  if($('playTopbarTitle'))$('playTopbarTitle').textContent=view==='bot'?'Игра с ботом':'Новая партия';
-  if($('playHistoryPanel'))$('playHistoryPanel').hidden=true;
- }
- function syncTimeLabels(){
+  function syncTimeLabels(){
   const v=$('playTime').value,label=TIME_LABELS[v]||v;
   if($('playTimeLabel'))$('playTimeLabel').textContent=label;
   if($('playBotTimeLabel'))$('playBotTimeLabel').textContent=label;
@@ -51,7 +37,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   for(const b of document.querySelectorAll('#playEloPresets button'))b.setAttribute('aria-pressed',String(!adaptive&&Number(b.dataset.elo)===elo));
  }
  function settings(enabled){
-  for(const id of ['playColor','playElo','playAdaptive','playTime','playBotTime','playFen','playStart','playBotStart','playHistory','playOpenHistory']){if($(id))$(id).disabled=!enabled;}
+  for(const id of ['playColor','playElo','playAdaptive','playTime','playBotTime','playFen','playBotStart']){if($(id))$(id).disabled=!enabled;}
   for(const b of document.querySelectorAll('#playColorGroup button,#playEloPresets button'))b.disabled=!enabled;
  }
  function syncColorGroup(){const v=$('playColor').value;for(const b of document.querySelectorAll('#playColorGroup button'))b.setAttribute('aria-pressed',String(b.dataset.color===v));}
@@ -229,7 +215,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   $('playPromotion').hidden=true;
   if($('playResultCard'))$('playResultCard').hidden=true;
   if($('playLivePill'))$('playLivePill').hidden=true;
-  $('playArea').hidden=true;settings(true);historyList();unlock();
+  $('playArea').hidden=true;settings(true);unlock();
   if(message!==undefined)status(message);
  }
  function finish(end){
@@ -246,7 +232,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    if(!storeHistory(record))status('Партия завершена, но локальное сохранение не удалось.');
    if(s.adaptive&&s.standard&&!s.replay){try{localStorage.setItem('jc-bot-elo:'+s.user.toLowerCase(),String(adaptiveElo(s.level,end.result,s.color)));}catch{}}
   }
-  historyList();
+  
   status(end.reason+' · '+end.result);
   const botName='Stockfish '+s.level;
   const finMsg=end.result==='1/2-1/2'?'Боевая ничья! Хорошая партия.':end.result===resultFor(s.color)?'Отличная победа! Можешь открыть разбор, чтобы увидеть яркие моменты.':'На этот раз я оказался сильнее. Загляни в разбор — там видны ключевые моменты.';
@@ -436,24 +422,13 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   exitGame('');
   review(target.pgn,true,target.user);
  }
- $('playStart').onclick=()=>start({fen:''});
+ 
  if($('playBotStart'))$('playBotStart').onclick=()=>start();
- if($('playBack'))$('playBack').onclick=()=>{if(session)return;if(view==='bot'&&botReturnTo==='hub'){setView('hub');return;}goHome?.();};
  if($('playGameBackBtn'))$('playGameBackBtn').onclick=async()=>{
   const s=session;if(!s)return;
   if(s.done){exitGame('');return;}
   if(await confirmDialog({title:'Выйти из партии?',message:'Текущая тренировка будет прервана без сохранения результата.',confirmText:'Выйти',danger:true})&&session===s)cancel('Тренировка отменена.');
  };
- if($('playBotOpen'))$('playBotOpen').onclick=()=>{if(!session)setView('bot','hub');};
- if($('playGoOnline'))$('playGoOnline').onclick=()=>{
-  if(session)return;
-  const map={'10+0':'10+0','15+10':'15+10','30+0':'30+20'};
-  const ctrl=map[$('playTime').value];
-  if(ctrl&&$('onlineControl'))$('onlineControl').value=ctrl;
-  goOnline?.({friend:false});
- };
- if($('playGoFriend'))$('playGoFriend').onclick=()=>{if(!session)goOnline?.({friend:true});};
- if($('playHistoryToggle'))$('playHistoryToggle').onclick=()=>{const p=$('playHistoryPanel');if(p){p.hidden=!p.hidden;if(!p.hidden)p.open=true;}};
  $('playTime').onchange=syncTimeLabels;
  if($('playBotTime'))$('playBotTime').onchange=()=>{$('playTime').value=$('playBotTime').value;syncTimeLabels();};
  $('playAdaptive').onclick=()=>{if(session)return;const on=$('playAdaptive').getAttribute('aria-pressed')!=='true';$('playAdaptive').setAttribute('aria-pressed',String(on));syncElo();};
@@ -509,15 +484,16 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  if($('playResultClose'))$('playResultClose').onclick=()=>{if($('playResultCard'))$('playResultCard').hidden=true;};
  if($('playResultRematch'))$('playResultRematch').onclick=()=>start();
  if($('playRematchSheet'))$('playRematchSheet').onclick=()=>{setOptionsOpen(false);start();};
- $('playOpenHistory').onclick=()=>{if(!session&&canStart()){const g=readHistory()[Number($('playHistory').value)];if(g)review(g.pgn,true,g.user);}};
+ 
  for(const p of ['q','r','b','n'])$('promote-'+p).onclick=()=>{const m=promotions.find(x=>x.promotion===p);if(m)human(m,'tap');};
  $('promote-cancel').onclick=()=>{promotions=[];draw();};
  document.addEventListener('visibilitychange',()=>{if(session&&!session.done)tick();});
- document.addEventListener('jc-play-view',e=>{if(!session)setView(e.detail?.view||'hub',e.detail?.from||'home');});
+ 
  for(const b of document.querySelectorAll('#playColorGroup button'))b.onclick=()=>{if(session)return;$('playColor').value=b.dataset.color;syncColorGroup();};
  $('playColor').onchange=syncColorGroup;
- syncColorGroup();syncElo();syncTimeLabels();setView('hub');
- historyList();
+ document.addEventListener('jc-play-view',()=>{if(!session)syncElo();});
+ syncColorGroup();syncElo();syncTimeLabels();
+ 
  return {
   active:()=>!!session&&!session.done,
   handleBack:()=>{
@@ -528,7 +504,6 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
     if(!$('playCancel').disabled)$('playCancel').click();
     return true;
    }
-   if(document.body.dataset.activeScreen==='play'&&view==='bot'&&botReturnTo==='hub'){setView('hub');return true;}
    return false;
   },
   interrupt:()=>{if(session)cancel('Тренировка остановлена: онлайн-партия');},

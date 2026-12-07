@@ -105,7 +105,7 @@ export function initOnline({canStart,lock,review,openOnline}){
   const connected=snap.connected,blocked=working||uiLock,inBoard=showBoardShell();
   $('onlineLogin').hidden=connected;$('onlineLogout').hidden=!connected;$('onlineAccount').hidden=!connected||inBoard;$('onlineSocial').hidden=!connected||uiLock||inBoard;$('onlineLobby').hidden=!connected||!!(game&&!game.done)||snap.waiting||inBoard;
   text('onlineProfileStatus',connected?snap.username:'Подключить');
-  $('onlineLogin').disabled=working||uiLock;$('onlineLogout').disabled=blocked;$('onlineRefresh').disabled=working||!connected;
+  $('onlineLogin').disabled=working||uiLock;$('onlineLogout').disabled=blocked;$('onlineRefresh').disabled=working||!connected;$('onlineRefresh').hidden=!connected;
   $('onlineSeek').disabled=blocked||!snap.eventReady||!canStart();$('onlineChallenge').disabled=blocked||!snap.eventReady||!canStart();$('onlineCancel').hidden=!snap.waiting;$('onlineCancel').disabled=working;
   $('onlineGame').hidden=!inBoard;
   document.body.classList.toggle('online-board-focus',inBoard&&(uiLock||viewingFinished));
