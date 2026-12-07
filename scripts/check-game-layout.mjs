@@ -30,6 +30,11 @@ try{
    assert.ok(Math.abs(initial.board.w-initial.board.h)<=1,JSON.stringify({viewport,mode,initial}));
    assert.ok(initial.board.x>=-.5&&initial.board.y>=-.5&&initial.board.x+initial.board.w<=initial.width+.5&&initial.board.y+initial.board.h<=initial.height+.5,JSON.stringify({viewport,mode,initial}));
    assert.ok(initial.toolbar.y+initial.toolbar.h<=initial.height+.5);
+   if(mode==='review'&&viewport.height>viewport.width){
+    // Portrait review: no empty band between the move strip and the board (item 13).
+    const gap=await page.evaluate(()=>{const s=document.querySelector('.review-strip-row').getBoundingClientRect(),t=document.querySelector('#reviewBoardShell .game-player-top').getBoundingClientRect(),b=document.getElementById('board').getBoundingClientRect();return {above:t.top-s.bottom,below:document.querySelector('#reviewBoardShell .game-player-bottom').getBoundingClientRect().top-b.bottom};});
+    assert.ok(gap.above<=2&&gap.below<=2,JSON.stringify({viewport,gap}));
+   }
    assert.equal(initial.nav,'none');
    if(viewport.height>=800&&viewport.width<500)assert.ok(initial.board.w>=viewport.width-1,JSON.stringify({viewport,mode,initial}));
    await page.evaluate(mode=>{

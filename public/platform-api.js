@@ -1,6 +1,6 @@
+import {NICK_RE,playerBase,listGames,findGamePgn} from './chesscom-archive.js';
 // GitHub Pages has no Node server. Keep Android and local server routes unchanged.
 export const isPages=()=>globalThis.document?.documentElement?.dataset.hosting==='pages';
-const playerBase='https://api.chess.com/pub/player/';
 const catalog='https://raw.githubusercontent.com/sharifzoda4156-ops/johan-chess/puzzle-catalog/catalog.json';
 const release='https://github.com/sharifzoda4156-ops/johan-chess/releases/download/';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
@@ -25,19 +25,12 @@ export async function platformFetch(path,options={},fetcher=globalThis.fetch,pag
  }
  if(route!=='/api/games'&&route!=='/api/player-stats')return fetcher(path,options);
  const user=(url.searchParams.get('user')||'').toLowerCase();
- if(!/^[a-z0-9_-]{1,40}$/.test(user))return json({error:'Некорректный ник'},400);
+ if(!NICK_RE.test(user))return json({error:'Некорректный ник'},400);
  const signal=options.signal||AbortSignal.timeout(15000);
  async function get(suffix){const r=await fetcher(playerBase+user+'/'+suffix,{signal});if(!r.ok)throw Error('Chess.com HTTP '+r.status);return r.json();}
  try{
   if(route==='/api/player-stats')return json(await get('stats'));
-  const {archives}=await get('games/archives'),games=[];
-  for(const archive of (Array.isArray(archives)?archives:[]).slice(-3).reverse()){
-   const m=/\/(\d{4})\/(\d{2})$/.exec(archive);if(!m)continue;
-   const result=await get('games/'+m[1]+'/'+m[2]);
-   games.push(...(result.games||[]).filter(g=>g.rules==='chess'&&g.pgn).map(g=>({pgn:g.pgn,white:g.white?.username,black:g.black?.username,whiteRating:g.white?.rating,blackRating:g.black?.rating,result:g.white?.result,ended:g.end_time,timeClass:g.time_class,url:g.url})));
-   if(games.length>=30)break;
-  }
-  return json({games:games.sort((a,b)=>b.ended-a.ended).slice(0,30)});
+  return json({games:await listGames(get)});
  }catch{return json({error:'Chess.com недоступен из браузера. Можно вставить PGN вручную.'},502);}
 }
 
@@ -55,7 +48,7 @@ export async function webLichessPgn(id,fetcher=globalThis.fetch){
 
 export async function webChessComGame(user,kind,gameId,fetcher=globalThis.fetch,pages=isPages()){
  const nick=String(user||'').trim().toLowerCase();
- if(!/^[a-z0-9_-]{1,40}$/.test(nick))throw Error('Укажи корректный ник участника Chess.com в поле выше.');
+ if(!NICK_RE.test(nick))throw Error('Укажи корректный ник участника Chess.com в поле выше.');
  if(!['live','daily'].includes(kind)||!/^[0-9]{1,20}$/.test(String(gameId||'')))throw Error('Некорректная ссылка Chess.com');
  if(!pages){
   const q=new URLSearchParams({user:nick,kind,id:String(gameId)});
@@ -64,18 +57,11 @@ export async function webChessComGame(user,kind,gameId,fetcher=globalThis.fetch,
   if(!r.ok||!data.pgn)throw Error(data.error||'Не удалось загрузить партию Chess.com.');
   return data.pgn;
  }
- const urlPattern=new RegExp('^https://(?:www\\.)?chess\\.com/game/'+kind+'/'+gameId+'/?$');
  const signal=AbortSignal.timeout(20000);
  async function get(suffix){const r=await fetcher(playerBase+nick+'/'+suffix,{signal});if(!r.ok)throw Error('Chess.com HTTP '+r.status);return r.json();}
- try{
-  const {archives}=await get('games/archives');
-  for(const archive of (Array.isArray(archives)?archives:[]).slice(-3).reverse()){
-   const m=/\/(\d{4})\/(\d{2})$/.exec(archive);if(!m)continue;
-   const result=await get('games/'+m[1]+'/'+m[2]);
-   const match=(result.games||[]).find(g=>g.rules==='chess'&&g.pgn&&urlPattern.test(g.url||''));
-   if(match)return match.pgn;
-  }
- }catch{throw Error('Chess.com недоступен из браузера. Вставь PGN вручную.');}
+ let pgn;
+ try{pgn=await findGamePgn(get,kind,String(gameId));}catch{throw Error('Chess.com недоступен из браузера. Вставь PGN вручную.');}
+ if(pgn)return pgn;
  throw Error('Партия не найдена в последних трёх архивах этого игрока. Укажи ник участника или вставь PGN.');
 }
 
