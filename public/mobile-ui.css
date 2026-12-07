@@ -612,6 +612,22 @@ body.review-board-focus #coach{
 }
 .sr-game{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
+/* Review on portrait phones: the board hugs the player rows and the coach panel takes the leftover height
+   (instead of two empty bands above and below the board). */
+@media(orientation:portrait){
+ body.review-board-focus #reviewBoardShell{grid-template-rows:48px 18px 32px auto minmax(0,1fr) 54px}
+ body.review-board-focus #reviewBoardShell .review-toolbar{grid-row:6}
+ body.review-board-focus #reviewBoardShell>#coach{grid-row:5;height:auto;overflow-y:auto;padding:8px 12px;font-size:13px;line-height:1.4;overscroll-behavior:contain;align-items:flex-start;align-content:flex-start}
+ body.review-board-focus #reviewBoardShell .game-stage{
+  container-type:normal;grid-template-rows:auto auto auto;align-content:start;
+  --board-size:min(100%,720px,max(0px,calc(100dvh - 330px)));
+ }
+ body.review-board-focus #reviewBoardShell .game-stage>.game-player{align-self:center}
+}
+@media(orientation:portrait) and (max-height:660px){
+ body.review-board-focus #reviewBoardShell{grid-template-rows:48px 18px 32px auto minmax(0,1fr) 50px}
+ body.review-board-focus #reviewBoardShell .game-stage{--board-size:min(100%,720px,max(0px,calc(100dvh - 306px)))}
+}
 @media(orientation:landscape) and (max-height:550px){
  :is(body.is-playing,body.is-online-playing.online-board-focus,body.is-friend-playing,body.review-board-focus) .game-stage{
   grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr 1fr;gap:0 12px;padding-inline:10px;
