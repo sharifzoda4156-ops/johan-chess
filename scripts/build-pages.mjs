@@ -44,7 +44,32 @@ export function stampHtml(html,version){
 
 export function stampJsImports(source,version){
  // Append cache-busting query only to top-level relative JS modules, never to ./engine/* worker assets.
- return source.replace(/(from\s*['"]\.\/(?!engine\/)([A-Za-z0-9._-]+\.js))(['"])/g,`$1?v=${version}$3`);
+ return source.replace(/((?:from\s*|import\(\s*)['"]\.\/(?!engine\/)([A-Za-z0-9._-]+\.js))(['"])/g,`$1?v=${version}$3`);
+}
+
+// Files the service worker caches on install so the app opens offline after the first visit.
+// Versioned URLs (?v=hash) match what index.html and the stamped imports request; the huge engine files are left out.
+export async function precacheList(outDir,version){
+ const list=['./'],stamped=/\.(?:js|css|svg)$/;
+ const walk=async(dir,prefix)=>{
+  for(const entry of await readdir(join(outDir,dir),{withFileTypes:true})){
+   const rel=prefix+entry.name;
+   if(entry.isDirectory())await walk(join(dir,entry.name),rel+'/');
+   else if(/\.(?:md|map)$/i.test(entry.name))continue;
+   else list.push('./'+rel+(stamped.test(entry.name)&&prefix===''?'?v='+version:''));
+  }
+ };
+ for(const entry of await readdir(outDir,{withFileTypes:true})){
+  if(entry.isDirectory()){if(['pieces','awards','openings'].includes(entry.name))await walk(entry.name,entry.name+'/');continue;}
+  if(!entry.isFile()||/^(?:sw\.js|README|SOURCE-AND-LICENSES|\.nojekyll)/.test(entry.name)||/\.(?:md|map)$/i.test(entry.name))continue;
+  list.push('./'+entry.name+(stamped.test(entry.name)&&entry.name!=='engine-worker.js'?'?v='+version:''));
+ }
+ return list.sort();
+}
+
+export function stampServiceWorker(source,version,precache){
+ if(!source.includes("const VERSION='dev',PRECACHE=[];"))throw Error('Expected service worker placeholders');
+ return source.replace("const VERSION='dev',PRECACHE=[];",`const VERSION=${JSON.stringify(version)},PRECACHE=${JSON.stringify(precache)};`);
 }
 
 export async function buildPages({root=new URL('../',import.meta.url),out=new URL('dist/',root)}={}){
@@ -81,6 +106,8 @@ export async function buildPages({root=new URL('../',import.meta.url),out=new UR
   const stamped=stampJsImports(src,version);
   if(stamped!==src)await writeFile(jsPath,stamped);
  }
+
+ await writeFile(join(outDir,'sw.js'),stampServiceWorker(await readFile(join(outDir,'sw.js'),'utf8'),version,await precacheList(outDir,version)));
 
  await writeFile(join(outDir,'.nojekyll'),'');
  await cp(fileURLToPath(new URL('README.md',root)),join(outDir,'SOURCE-AND-LICENSES.md'));
