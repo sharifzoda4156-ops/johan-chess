@@ -259,6 +259,8 @@ try{
   await page.route('https://raw.githubusercontent.com/**',r=>r.abort());
   await page.route('https://github.com/**',r=>r.abort());
   await page.goto(url,{waitUntil:'load'});
+  const swInfo=await page.evaluate(()=>({href:location.href,secure:isSecureContext,sw:'serviceWorker' in navigator}));
+  assert.ok(swInfo.sw,'Service Worker API available: '+JSON.stringify(swInfo));
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.waitForFunction(async()=>{const names=(await caches.keys()).filter(n=>n.startsWith('jc-app-'));if(!names.length)return false;return (await (await caches.open(names[0])).keys()).length>20;},null,{timeout:30000});
   await context.setOffline(true);
