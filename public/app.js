@@ -6,6 +6,7 @@ import {initPuzzles,getPuzzleProgress,getPuzzleTraining} from './puzzles.js';
 import {displayName,profileStats} from './profile-core.js';
 import {initProfileDashboard} from './profile-dashboard.js';
 import {initThemes} from './piece-art.js';
+import {initPositionEditor} from './position-editor.js';
 import {renderBoardView,scrollBehavior,initBoardMotion,decoratePromotionButtons} from './board-view.js';
 import {findKingSquare,renderMaterial} from './material.js';
 import {initSoundSetting,playSound,soundForMove} from './sound.js';
@@ -22,7 +23,7 @@ import {Chess} from './chess.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
 import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
 import {enginePath} from './engine-path.js';
-import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
+import {MOVE_CLASSES,MOVE_CLASS_MAP,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
 let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, analysisAbort=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
@@ -33,7 +34,7 @@ const engineHub=new EngineHub(enginePath);let engineStatus=null;
 engineHub.onProgress(p=>engineStatus?.(formatEngineProgress(p)));
 function engineRun(task,priority,signal,onStatus){engineStatus=onStatus||null;return engineHub.run(task,{priority,signal}).finally(()=>{if(engineStatus===onStatus)engineStatus=null;});}
 // Live analysis: while the review board is on screen Stockfish keeps thinking about the shown position.
-const LIVE_DEPTH=22,LIVE_LINES=3,LIVE_KEY='jc-live-analysis-v1';
+const LIVE_BRUSHES=['best','line2','line3'],LIVE_DEPTH=22,LIVE_LINES=3,LIVE_KEY='jc-live-analysis-v1';
 let liveOn=(()=>{try{return localStorage.getItem(LIVE_KEY)!=='off';}catch{return true;}})(),live=null,liveFrame=0,liveArrow=null;
 initThemes();initBoardMotion();initSoundSetting();
 const navigation=initNavigation();
@@ -97,7 +98,21 @@ function matchOpening(moveList){
  }
  return found;
 }
+let variations=[];
+function exploreVariation(){
+ if(!explore||explore.frames.length<2)return null;
+ const sans=explore.frames.slice(1).map(f=>f.last?.san).filter(Boolean);
+ return sans.length?{ply:explore.baseCursor,fen:explore.frames[0].fen,sans}:null;
+}
+function saveExploreVariation(){
+ const v=exploreVariation();
+ if(!v||v.ply>=moves.length)return;
+ const key=x=>x.ply+'|'+x.sans.join(' ');
+ variations=variations.filter(x=>!(x.ply===v.ply&&v.sans.join(' ').startsWith(x.sans.join(' '))));
+ if(!variations.some(x=>key(x)===key(v)))variations.push(v);
+}
 function clearExplore(keepRetry=false){
+ saveExploreVariation();
  hintAbort?.abort();hintAbort=null;
  explore=null;exploreSelected=null;explorePromo=[];reviewHint=null;reviewHintBusy=false;
  if(!keepRetry)retryTarget=null;
@@ -127,7 +142,7 @@ function syncLive(){
 function liveFor(fen){return liveOn&&live&&live.fen===fen&&live.lines.length?live:null;}
 function scheduleLiveRender(){
  if(liveFrame)return;
- const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const best=c?liveFor(c.fen())?.lines[0]?.move||null:null;if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}};
+ const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const lv=c?liveFor(c.fen()):null;const best=lv?lv.lines.slice(0,LIVE_LINES).map(l=>l.move).join(' '):'';if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}};
  liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
 }
 function liveTokens(fen,pv){
@@ -155,7 +170,7 @@ function renderLivePanel(){
  else if(busy)rows.push(elem('p','Пауза: идёт полный анализ партии','review-live-note'));
  else if(!data||!data.lines.length)rows.push(elem('p',data?.error?'Stockfish недоступен':engineHub.ready?'Stockfish считает…':'Запускаю Stockfish…','review-live-note'));
  else for(const [idx,l] of data.lines.entries()){
-  const btn=elem('button',undefined,'review-live-line'+(idx===0?' is-best':''));btn.type='button';
+  const btn=elem('button',undefined,'review-live-line line-'+(idx+1)+(idx===0?' is-best':''));btn.type='button';
   const ws=whitePov(l.score,data.side);
   btn.append(elem('span',displayScore(ws),'review-live-score '+(ws&&(ws.kind==='mate'?ws.value>0:ws.value>=0)?'is-white':'is-black')));
   const pv=elem('span',undefined,'review-live-pv');
@@ -197,7 +212,7 @@ function renderEvalBar(){
  txt.textContent=displayScore(whiteScore);
 }
 function openLoadedFen(c,rawSource){
- clearExplore();historical=null;onlineReviewName='';game=c;moves=[];startFen=c.fen();positions=[startFen];pgn=rawSource||startFen;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();detectedOpening=null;
+ clearExplore();variations=[];historical=null;onlineReviewName='';game=c;moves=[];startFen=c.fen();positions=[startFen];pgn=rawSource||startFen;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();detectedOpening=null;
  sideFilter='both';syncSideFilterUI();flipped=c.turn()==='b';
  $('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;
  if(isDesktop()&&$('importSource'))$('importSource').open=false;
@@ -219,7 +234,7 @@ function load(text,study=null){
   if(c.getHeaders().FEN)return openLoadedFen(c,normalized);
   throw Error('В PGN нет ходов. Вставь полную партию или позицию FEN.');
  }
- clearExplore();historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();
+ clearExplore();variations=[];historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();
  detectedOpening=matchOpening(moves);
  if(!openingMap&&startFen===STANDARD_FEN)loadOpeningBook().then(()=>{if(game===c){detectedOpening=matchOpening(moves);renderCoach();renderReport();}});
  const mine=historical?null:matchedSide();sideFilter=mine?'mine':'both';syncSideFilterUI();flipped=historical?historical.result==='0-1':mine==='b';$('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;if(isDesktop()&&$('importSource'))$('importSource').open=false;openReviewBoard(true);render();if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});status((historical?historical.title+' · '+historical.year:'Партия загружена')+': '+h.length+' полуходов.');return true;
@@ -239,8 +254,13 @@ function loadText(text){
   }
   imported=[];$('games').hidden=true;return load(normalized);
 }
+initPositionEditor({Chess,readFen:()=>$('pgn')?.value||'',openFen:fen=>{if(busy||importing||training?.active())return;$('pgn').value=fen;if(loadText(fen)){lastLoadedInput=normalizePgn(fen);syncAnalyzeButton();$('editorSource').open=false;openReviewBoard(true);}}});
 $('pgnFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||importing)return;if(f.size>5*1024*1024){status('Файл больше 5 МБ.');return;}try{loadText(await f.text());}catch(err){status('Не удалось прочитать файл: '+err.message);}};
-function currentPgn(){return buildPgn({headers:game.getHeaders(),moves,results,depth:analysisDepth??Number($('depth').value)});}
+function currentPgn(){
+ const extra=exploreVariation();
+ const list=extra&&extra.ply<moves.length?[...variations,extra]:variations;
+ return buildPgn({headers:game.getHeaders(),moves,results,depth:analysisDepth??Number($('depth').value),variations:list});
+}
 function syncPgnButtons(){$('exportPgn').disabled=!moves.length||!results.length;$('copyPgn').disabled=!game;$('copyPgn').textContent=moves.length?'Копировать PGN':'Копировать FEN';for(const id of ['sharePgnFile','sharePgnText'])$(id).disabled=!game||!moves.length||onlineLocked||!['1-0','0-1','1/2-1/2'].includes(game.getHeaders().Result);}
 async function downloadOrSave(filename,mime,content){
  if(globalThis.JohanShare){
@@ -466,8 +486,9 @@ function renderBoard(animateMoves=[]){
  }else if(positionEval&&positionEval.fen===c.fen()&&positionEval.best){
   arrows=[{from:positionEval.best.slice(0,2),to:positionEval.best.slice(2,4),brush:'best'}];
  }
- liveArrow=liveFor(c.fen())?.lines[0]?.move||null;
- if(!arrows.length&&liveArrow)arrows=[{from:liveArrow.slice(0,2),to:liveArrow.slice(2,4),brush:'best'}];
+ const liveData=liveFor(c.fen());
+ liveArrow=liveData?liveData.lines.slice(0,LIVE_LINES).map(l=>l.move).join(' '):'';
+ if(!arrows.length&&liveData)arrows=liveData.lines.slice(0,LIVE_LINES).map((l,i)=>l.move&&{from:l.move.slice(0,2),to:l.move.slice(2,4),brush:LIVE_BRUSHES[i]}).filter(Boolean).reverse();
  const badge=curResult&&lastMove?{square:lastMove.to,symbol:curResult.symbol,kind:curResult.kind}:null;
  renderBoardView($('board'),{
   rows,flip:flipped,interactive:true,disabled:explorePromo.length>0,
@@ -790,7 +811,24 @@ function chart(){
  ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);ctx.fill();
 }
 if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(game)chart();}).observe($('chart'));
-$('chart').onclick=e=>{if(!moves.length)return;const r=$('chart').getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*moves.length));openReviewBoard(true);};
+function chartIndexAt(e){const r=$('chart').getBoundingClientRect();return Math.max(0,Math.min(moves.length,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*moves.length)));}
+function showChartTip(e){
+ const tip=$('chartTip');if(!tip||!moves.length||!results.length){if(tip)tip.hidden=true;return;}
+ const i=chartIndexAt(e),r=results[i-1];
+ if(i===0||!r){tip.hidden=false;tip.replaceChildren('Начальная позиция');}
+ else{
+  const cls=MOVE_CLASS_MAP[r.kind];
+  const small=elem('small',displayScore(whitePov(r.playedScore,r.color))+(cls?' · '+cls.label:''));
+  tip.hidden=false;tip.replaceChildren(label(i-1),small);
+ }
+ const box=$('chart').getBoundingClientRect();
+ const x=Math.max(0,Math.min(box.width-tip.offsetWidth,(e.clientX-box.left)-tip.offsetWidth/2));
+ tip.style.left=x+'px';
+}
+$('chart').addEventListener('pointermove',showChartTip);
+$('chart').addEventListener('pointerdown',showChartTip);
+$('chart').addEventListener('pointerleave',()=>{if($('chartTip'))$('chartTip').hidden=true;});
+$('chart').onclick=e=>{if(!moves.length)return;const r=$('chart').getBoundingClientRect();go(chartIndexAt(e));openReviewBoard(true);};
 $('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.3.1',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||hasOpenDialog())return;
