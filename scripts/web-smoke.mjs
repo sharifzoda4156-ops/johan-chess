@@ -245,4 +245,25 @@ try{
   await page.close();
   console.log('Browser smoke passed:',viewport.width,viewport.height);
  }
+
+ // Offline: after one visit the service worker serves the app without a network.
+ {
+  const context=await browser.newContext({viewport:{width:1280,height:800}});
+  const page=await context.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://raw.githubusercontent.com/**',r=>r.abort());
+  await page.route('https://github.com/**',r=>r.abort());
+  await page.goto(url,{waitUntil:'load'});
+  await page.evaluate(()=>navigator.serviceWorker.ready);
+  await page.waitForFunction(async()=>{const names=(await caches.keys()).filter(n=>n.startsWith('jc-app-'));if(!names.length)return false;return (await (await caches.open(names[0])).keys()).length>20;},null,{timeout:30000});
+  await context.setOffline(true);
+  await page.reload({waitUntil:'load'});
+  await page.locator('[data-tab="home"]').waitFor({state:'visible'});
+  await page.locator('[data-tab="home"]').click();
+  await page.waitForFunction(()=>!!document.querySelector('#board, #playBoard, [data-screen="home"]'));
+  assert.deepEqual(errors,[],'No script errors while offline');
+  await context.close();
+  console.log('Offline smoke passed');
+ }
 }finally{await browser.close();}

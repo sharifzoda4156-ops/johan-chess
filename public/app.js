@@ -11,8 +11,7 @@ import {findKingSquare,renderMaterial} from './material.js';
 import {initSoundSetting,playSound,soundForMove} from './sound.js';
 import {initNavigation} from './navigation.js';
 import {initTraining} from './training.js';
-import {initOnline} from './online.js';
-import {initFriendGame} from './friend-game.js';
+import {registerOffline} from './offline.js';
 import {initGameShare,saveNativeFile} from './game-share.js';
 import {parseFenInput} from './share-core.js';
 import {hasOpenDialog,closeOpenDialog} from './dialog.js';
@@ -820,13 +819,16 @@ training=initTraining({
  goHome:()=>navigation.show('home'),
  goOnline:({friend}={})=>{navigation.show(friend?'friend':'online');}
 });
-onlineUI=initOnline({
+// Online and friend play (MQTT, QR, Lichess login) are loaded right after the first screen, not with the app bundle.
+const online=import('./online.js'),friend=import('./friend-game.js');
+Promise.all([online,friend]).then(([{initOnline},{initFriendGame}])=>{
+  onlineUI=initOnline({
  canStart:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),
  lock:value=>{onlineLocked=value;setEngineOnlineLock(value);if(value){if(busy)$('stop').click();training?.interrupt();}navigation.setOnline(value);},
  review:(text,nick)=>{if(onlineLocked||busy||importing||training?.active())return;navigation.show('review');if(load(text)){onlineReviewName=nick;flipped=own()==='b';render();$('games').hidden=true;$('analyze').click();}},
  openOnline:()=>navigation.show('online')
 });
-friendUI=initFriendGame({
+  friendUI=initFriendGame({
  canStart:()=>!onlineLocked&&!busy&&!importing&&!training?.active()&&!coachBusy(),
  lock:()=>{onlineLocked=true;setEngineOnlineLock(true);if(busy)$('stop').click();training?.interrupt();navigation.setFriend(true);},
  unlock:()=>{onlineLocked=false;setEngineOnlineLock(false);navigation.setFriend(false);},
@@ -834,6 +836,7 @@ friendUI=initFriendGame({
  goHome:()=>navigation.show('home'),
  onOpenFriend:()=>navigation.show('friend')
 });
+}).catch(()=>{});
 gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active(),user:()=>$('user').value,open:text=>{navigation.show('review');const ok=loadText(text);if(ok)lastLoadedInput=normalizePgn($('pgn')?.value||'');return ok;},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
 initStudyLibrary({
  openGame:(pgn,row)=>{if(busy||importing||training?.active()){$('studyLibraryStatus').textContent='Дождись завершения текущей игры или анализа.';return;}navigation.show('review');if(load(pgn,row))openReviewBoard(true);},
@@ -848,4 +851,5 @@ $('askReview').onclick=()=>{
  $('aiPanel').scrollIntoView({behavior:scrollBehavior()});$('aiQuestion').focus();autoAsk();
 };
 if(!globalThis.JohanNative)setTimeout(()=>{if(!onlineLocked)warmEngineCache(enginePath);},1500);
+registerOffline();
 

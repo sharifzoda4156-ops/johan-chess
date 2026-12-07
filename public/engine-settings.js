@@ -1,5 +1,6 @@
 import {ENGINE_MODE_KEY,STRONG_DIR,STRONG_SIZE_MB,normalizeMode,strongPlan,strongLabel,engineConfig,depthOptions,clampDepth} from './engine-modes.js';
 import {confirmDialog} from './dialog.js';
+import {serviceWorkerUrl} from './offline.js';
 
 const CACHE_NAME='jc-stockfish-v18',COI_TRY='jc-coi-tried';
 const read=()=>{try{return normalizeMode(localStorage.getItem(ENGINE_MODE_KEY));}catch{return 'lite';}};
@@ -19,7 +20,7 @@ async function strongCached(plan){
 }
 async function enableIsolation(){
  try{
-  const reg=await navigator.serviceWorker.register('./coi-sw.js');
+  const reg=await navigator.serviceWorker.register(serviceWorkerUrl({strong:true}));
   if(!reg)return false;
   await Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(no,5000))]);
   if(sessionStorage.getItem(COI_TRY))return false;

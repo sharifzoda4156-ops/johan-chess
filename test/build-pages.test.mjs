@@ -4,7 +4,7 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {buildPages,stampHtml,stampJsImports} from '../scripts/build-pages.mjs';
+import {buildPages,stampHtml,stampJsImports,stampServiceWorker} from '../scripts/build-pages.mjs';
 
 test('stampHtml adds data-hosting and ?v=hash to local CSS, JS, and SVG assets',()=>{
  const sample='<html lang="ru"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mobile-ui.css"><img src="logo.svg"><img src="knight-mark.svg"><link href="favicon.svg"><script type="module" src="app.js"></script>';
@@ -41,6 +41,9 @@ test('buildPages produces cache-busted dist with intact engine-path.js',async()=
   await writeFile(join(fakePub,'engine-path.js'),"export const enginePath = './engine/stockfish-18-lite-single.js';\n");
   await writeFile(join(fakePub,'app.js'),"import {initTraining} from './training.js';\nimport {enginePath} from './engine-path.js';\nconsole.log(initTraining,enginePath);\n");
   await writeFile(join(fakePub,'engine','stockfish-18-lite-single.js'),'// worker');
+  await writeFile(join(fakePub,'sw.js'),"const VERSION='dev',PRECACHE=[];\n");
+  await mkdir(join(fakePub,'openings'),{recursive:true});
+  await writeFile(join(fakePub,'openings','a.tsv'),'eco\tname\tpgn\n');
 
   const {version}=await buildPages({root:pathToFileURL(fakeRoot+'/'),out:pathToFileURL(fakeOut+'/')});
   assert.match(version,/^[0-9a-f]{8}$/);
@@ -55,7 +58,28 @@ test('buildPages produces cache-busted dist with intact engine-path.js',async()=
   const enginePathJs=await readFile(join(fakeOut,'engine-path.js'),'utf8');
   assert.ok(enginePathJs.includes('./engine/stockfish-18-lite-single.js'));
   assert.ok(!enginePathJs.includes('?v='));
+  const sw=await readFile(join(fakeOut,'sw.js'),'utf8');
+  assert.ok(sw.includes(`VERSION="${version}"`));
+  const precache=JSON.parse(sw.match(/PRECACHE=(\[.*\]);/)[1]);
+  assert.ok(precache.includes('./'));
+  assert.ok(precache.includes(`./app.js?v=${version}`),'stamped app files are precached under the URL the page requests');
+  assert.ok(precache.includes(`./style.css?v=${version}`));
+  assert.ok(precache.includes('./openings/a.tsv'));
+  assert.ok(!precache.some(u=>u.includes('engine/')||u.includes('sw.js')),'engine files and the worker itself are not precached');
  }finally{
   await rm(base,{recursive:true,force:true});
  }
+});
+
+test('stampJsImports also stamps lazy import() of root modules',()=>{
+ const out=stampJsImports("const m=import('./online.js');import( './x.js' );import('./engine/a.js');",'abc12345');
+ assert.ok(out.includes("import('./online.js?v=abc12345')"));
+ assert.ok(out.includes("./x.js?v=abc12345"));
+ assert.ok(out.includes("import('./engine/a.js')"));
+});
+
+test('stampServiceWorker fills the version and precache list and rejects a file without placeholders',()=>{
+ const out=stampServiceWorker("const VERSION='dev',PRECACHE=[];",'v1',['./','./a.js?v=v1']);
+ assert.equal(out,'const VERSION="v1",PRECACHE=["./","./a.js?v=v1"];');
+ assert.throws(()=>stampServiceWorker('nothing','v1',[]));
 });
