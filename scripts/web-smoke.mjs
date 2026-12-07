@@ -14,8 +14,10 @@ const pgn='[White "Test"]\n[Black "Opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5
 try{
  for(const viewport of [{width:390,height:844},{width:1280,height:800},{width:844,height:390}]){
   const page=await browser.newPage({viewport});
-  const errors=[],failed=[];
+  const errors=[],failed=[],diag=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')diag.push('console: '+m.text());});
+  page.on('requestfailed',r=>diag.push('requestfailed '+r.url()));
   page.on('response',r=>{if(r.url().startsWith(url)&&r.status()>=400)failed.push(r.status()+' '+r.url());});
   // Keep smoke tests independent of upstream availability.
   await page.route('https://raw.githubusercontent.com/**',r=>r.abort());
@@ -46,7 +48,7 @@ try{
 
   // Play with a Friend (zero-login): auto-creates SVG QR code, invite URL, and persistent Guest ID
   await page.locator('.lobby-actions [data-go="friend"]').first().click();
-  await page.locator('#friendQr svg').waitFor({state:'visible'});
+  await page.locator('#friendQr svg').waitFor({state:'visible'}).catch(e=>{throw new Error(e.message+'\nPage errors: '+JSON.stringify(errors)+'\nFailed: '+JSON.stringify(failed)+'\nDiag: '+JSON.stringify(diag));});
   const friendCheck=await page.evaluate(()=>({
    viewBox:document.querySelector('#friendQr svg')?.getAttribute('viewBox')||'',
    inviteUrl:document.querySelector('#friendInviteUrl')?.value||'',
