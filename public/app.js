@@ -836,6 +836,8 @@ Promise.all([online,friend]).then(([{initOnline},{initFriendGame}])=>{
  goHome:()=>navigation.show('home'),
  onOpenFriend:()=>navigation.show('friend')
 });
+ // Если экран «Друг»/«Онлайн» открыли раньше, чем догрузились модули, событие jc-screen уже прошло: повторяем его.
+ if(['friend','online'].includes(navigation.current()))document.dispatchEvent(new CustomEvent('jc-screen',{detail:navigation.current()}));
 }).catch(()=>{});
 gameShare=initGameShare({Chess,canUse:()=>!onlineLocked&&!busy&&!importing&&!training?.active(),user:()=>$('user').value,open:text=>{navigation.show('review');const ok=loadText(text);if(ok)lastLoadedInput=normalizePgn($('pgn')?.value||'');return ok;},exportPgn:()=>game?currentPgn():null,notice:t=>{navigation.show('review');status(t);}});
 initStudyLibrary({
