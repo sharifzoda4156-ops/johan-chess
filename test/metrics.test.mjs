@@ -1,8 +1,8 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {Chess} from 'chess.js';import {evaluateMove,winChance,scoreValue,parseInfo,parseMultiInfo,classifyMove,isSacrificeMove,estimateGameRating} from '../public/metrics.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {Chess} from 'chess.js';import {winChance,scoreValue,parseInfo,parseMultiInfo,classifyMove,isSacrificeMove,estimateGameRating} from '../public/metrics.js';
 const cp=value=>({kind:'cp',value}),mate=value=>({kind:'mate',value});
-test('best move accuracy',()=>{assert.equal(evaluateMove(cp(50),cp(50),true).accuracy,100)});
-test('large loss is blunder',()=>{assert.equal(evaluateMove(cp(100),cp(-500)).label,'Грубая ошибка')});
-test('winning position remains winning',()=>{assert.ok(evaluateMove(cp(1500),cp(1000)).loss<3)});
+test('best move accuracy',()=>{assert.equal(classifyMove({best:cp(50),actual:cp(50),isBest:true}).accuracy,100)});
+test('large loss is blunder',()=>{assert.equal(classifyMove({best:cp(100),actual:cp(-500)}).kind,'blunder')});
+test('winning position remains winning',()=>{assert.ok(classifyMove({best:cp(1500),actual:cp(1000)}).loss<3)});
 test('mate sign',()=>{assert.equal(winChance(mate(1)),100);assert.equal(winChance(mate(-1)),0);assert.ok(scoreValue(mate(1))>scoreValue(mate(3)))});
 test('UCI exact score only',()=>{assert.equal(parseInfo('info depth 10 score cp 22 upperbound pv e2e4'),null);assert.deepEqual(parseInfo('info depth 13 score mate -3 nodes 200 pv e2e4 e7e5'),{score:mate(-3),depth:13,pv:['e2e4','e7e5']})});
 test('parseMultiInfo extracts multipv index while preserving exact-score filtering',()=>{
@@ -32,6 +32,12 @@ test('isSacrificeMove detects genuine piece sacrifices and rejects normal captur
  const beforeScand=scand.fen();
  const ordinary=scand.move('exd5');
  assert.equal(isSacrificeMove({beforeFen:beforeScand,move:ordinary,pv:['e4d5','d8d5'],Chess}),false);
+ // Grabbing a pawn while a rook was already hanging is not a sacrifice (Blackburne-Kostić: 5...Qxg2).
+ const bk=new Chess();
+ for(const m of ['e4','e5','Nf3','Nc6','Bc4','Nd4','Nxe5','Qg5','Nxf7'])bk.move(m);
+ const beforeBk=bk.fen();
+ const grab=bk.move('Qxg2');
+ assert.equal(isSacrificeMove({beforeFen:beforeBk,move:grab,pv:['g5g2','h1f1','g2e4','d1e2'],Chess}),false);
 });
 test('estimateGameRating maps accuracy monotonically within chess ELO range',()=>{
  const low=estimateGameRating(45,-1),mid=estimateGameRating(75,0),high=estimateGameRating(96,1);

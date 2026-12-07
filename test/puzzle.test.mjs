@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Chess} from 'chess.js';
-import {preparePuzzle,advancePuzzle,filterPuzzles,finishAttempt,choosePuzzle} from '../public/puzzle-core.js';
+import {preparePuzzle,advancePuzzle,filterPuzzles,finishAttempt} from '../public/puzzle-core.js';
 import {parseUci} from '../public/training-core.js';
 const pack=JSON.parse(readFileSync(new URL('../public/lichess-puzzles.json',import.meta.url)));
 test('all imported rows retain published IDs and legal complete lines',()=>{
@@ -21,5 +21,5 @@ test('wrong move preserves position and invalid lines rejected',()=>{
 });
 test('filtering and progress use source rating and tags',()=>{
  const rows=filterPuzzles(pack.puzzles,'mateIn1','400-1199');assert.ok(rows.every(p=>p.rating<1200&&p.themes.includes('mateIn1')));
- let s=finishAttempt({},'002Q2',false);s=finishAttempt(s,'002X3',true);assert.equal(s.bestStreak,1);assert.equal(s.streak,0);assert.equal(choosePuzzle([{id:'002Q2'},{id:'other'}],s,'002Q2').id,'other');
+ let s=finishAttempt({},'002Q2',false);s=finishAttempt(s,'002X3',true);assert.equal(s.bestStreak,1);assert.equal(s.streak,0);
 });

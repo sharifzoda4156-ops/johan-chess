@@ -34,12 +34,6 @@ export function finishAttempt(raw,id,assisted){
  const p=cleanProgress(raw),clean=!assisted,streak=clean?p.streak+1:0;
  return {completed:p.completed+1,clean:p.clean+(clean?1:0),streak,bestStreak:Math.max(streak,p.bestStreak),solved:[...new Set([...p.solved,id])].slice(-20000)};
 }
-export function choosePuzzle(items,progress,current){
- const index=items.findIndex(p=>p.id===current);
- const rotated=index<0?items:[...items.slice(index+1),...items.slice(0,index+1)];
- return rotated.find(p=>p.id!==current&&!progress.solved.includes(p.id))||rotated[0]||null;
-}
-
 // Review is a separate replay of the source solution, never mutates the live game.
 export function buildPuzzleReview(puzzle,Chess){
  const c=new Chess(puzzle.startFen),frames=[{fen:c.fen(),move:null}];
