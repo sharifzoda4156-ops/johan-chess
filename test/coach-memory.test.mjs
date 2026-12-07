@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Chess} from 'chess.js';
-import {memoryKey,normalizeMemory,loadMemory,saveMemory,recentConversation} from '../public/coach-memory.js';
+import {memoryKey,normalizeMemory,loadMemory,saveMemory} from '../public/coach-memory.js';
 const account='a'.repeat(64),key=memoryKey(account,' Johan ');
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};};
 const pair=[{role:'user',content:'Разбери ошибку'},{role:'assistant',content:'Проверь угрозы'}];
@@ -22,8 +22,7 @@ test('saved board is validated against original position and remains interactive
 });
 test('history bounds, consent and complete pairs',()=>{
  const rows=Array.from({length:70},()=>pair).flat(),clean=normalizeMemory({history:rows},Chess);
- assert.equal(clean.history.length,100);assert.equal(recentConversation(clean.history,false).length,0);
- assert.equal(recentConversation(clean.history,true).length,12);
+ assert.equal(clean.history.length,100);
  assert.equal(normalizeMemory({history:[...pair,{role:'assistant',content:'orphan'}]},Chess).history.length,0);
  assert.equal(saveMemory({setItem(){throw Error('quota');}},key,{history:pair},Chess).saved,false);
 });

@@ -49,18 +49,6 @@ export function saveMemory(storage,key,memory,Chess){
  if(!key)return {memory:clean,saved:false};
  try{storage.setItem(key,JSON.stringify(clean));return {memory:clean,saved:true};}catch{return {memory:clean,saved:false};}
 }
-export function recentConversation(history,enabled){
- if(!enabled)return [];
- const rows=history.slice(-12);let used=0;const out=[];
- // Do not send historical board snapshots or incomplete turns.
- for(let i=rows.length-2;i>=0;i-=2){
-  const pair=rows.slice(i,i+2).map(m=>({role:m.role,content:cut(m.content,16000)}));
-  const n=pair.reduce((sum,m)=>sum+m.content.length,0);if(used+n>48000)break;
-  used+=n;out.unshift(...pair);
- }
- return out;
-}
-
 export function shouldCompact(memory,history){
  return memory.shareHistory!==false&&(memory.summaryPending>=5||(!memory.summary&&memory.summaryPending>0&&history.length>=10));
 }

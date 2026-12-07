@@ -19,7 +19,6 @@ export const PIECE_SETS=Object.freeze({
  spatial:{name:'Spatial',description:'Выразительный объёмный силуэт',light:'#d7d3c8',dark:'#3c4452',pieces:spatial,credit:'Maurizio Monge · MIT'}
 });
 
-export const THEMES=PIECE_SETS;
 export const DEFAULT_BOARD='emerald';
 export const DEFAULT_THEME='maestro';
 

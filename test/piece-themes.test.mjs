@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {THEMES,BOARD_THEMES,DEFAULT_THEME,DEFAULT_BOARD,normalizeTheme,normalizeBoardTheme,readTheme,saveTheme,readBoardTheme,saveBoardTheme,pieceUrl} from '../public/piece-art.js';
+import {PIECE_SETS as THEMES,BOARD_THEMES,DEFAULT_THEME,DEFAULT_BOARD,normalizeTheme,normalizeBoardTheme,readTheme,saveTheme,readBoardTheme,saveBoardTheme,pieceUrl} from '../public/piece-art.js';
 test('five complete original SVG piece sets match upstream Git blob hashes',()=>{
  assert.equal(Object.keys(THEMES).length,5);
  assert.equal(DEFAULT_THEME,'maestro');
