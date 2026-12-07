@@ -52,7 +52,8 @@ globalThis.JohanHandleBack=()=>{
  return false;
 };
 $('reviewOpenBoard').onclick=()=>openReviewBoard(true);$('reviewCloseBoard').onclick=()=>openReviewBoard(false);$('reviewAnalyze').onclick=()=>{if(busy)$('stop').click();else $('analyze').click();};
-const player=c=>game?.getHeaders()[c==='w'?'White':'Black']|| (c==='w'?'Белые':'Чёрные');
+// PGN uses "?" for unknown players (and chess.js fills it for FEN-only input); show a readable side name instead.
+const player=c=>{const name=String(game?.getHeaders()[c==='w'?'White':'Black']||'').trim();return name&&!/^\?+$/.test(name)?name:(c==='w'?'Белые':'Чёрные');};
 const matchedSide=()=>{const nick=(onlineReviewName||$('user').value.trim()).toLowerCase();if(!nick)return null;if(player('w').toLowerCase()===nick)return 'w';if(player('b').toLowerCase()===nick)return 'b';return null;};
 const own=()=>matchedSide()||'w';
 function matchesSideFilter(r){if(sideFilter==='both')return true;if(sideFilter==='w'||sideFilter==='b')return r.color===sideFilter;const m=matchedSide();return m?r.color===m:true;}
