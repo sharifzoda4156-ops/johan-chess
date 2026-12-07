@@ -120,3 +120,109 @@ export class Engine{
  close(){if(this.closed)return;this.closed=true;running.delete(this);this.waiter?.fail(Error('Анализ остановлен'));this.worker.terminate();}
 }
 
+
+// One long-lived Stockfish shared by review analysis, hints and live analysis.
+// Jobs run one at a time, highest priority first; the background live search
+// (lowest priority, `go depth`) is interrupted with `stop` whenever a job arrives
+// and resumes afterwards. A failed or online-locked engine is dropped and
+// re-created on the next request.
+export const ENGINE_PRIORITY=Object.freeze({live:0,analysis:1,hint:2});
+const abortError=()=>Object.assign(Error('Анализ остановлен'),{name:'AbortError'});
+// Newest line per MultiPV rank, best first; depth is the depth of the top line.
+export function liveSnapshot(byRank){
+ const lines=[...byRank.values()].sort((a,b)=>a.multipv-b.multipv);
+ return lines.length?{depth:lines[0].depth,lines:lines.map(l=>({move:l.pv[0]||'',score:l.score,depth:l.depth,pv:l.pv}))}:null;
+}
+export class EngineHub{
+ constructor(path,{create,liveDelay=0}={}){
+  this.path=path;this.create=create||((p,o)=>new Engine(p,o));this.liveDelay=liveDelay;
+  this.engine=null;this.booting=null;this.queue=[];this.active=null;this.live=null;this.liveTimer=null;this.progress=new Set();
+ }
+ get ready(){return !!this.engine&&!this.engine.closed&&!this.engine.bootError&&!this.booting;}
+ onProgress(fn){this.progress.add(fn);return ()=>this.progress.delete(fn);}
+ ensure(){
+  if(this.ready)return Promise.resolve(this.engine);
+  if(this.engine&&!this.booting)this.reset();
+  if(!this.booting){
+   const engine=this.create(this.path,{onProgress:p=>{for(const fn of this.progress){try{fn(p);}catch{}}}});
+   this.engine=engine;
+   this.booting=engine.init().then(()=>engine,err=>{this.drop(engine);throw err;}).finally(()=>{this.booting=null;});
+  }
+  return this.booting;
+ }
+ drop(engine){if(this.engine===engine)this.engine=null;try{engine.close();}catch{}}
+ reset(){const e=this.engine;this.engine=null;this.booting=null;if(e)try{e.close();}catch{}}
+ run(task,{priority=ENGINE_PRIORITY.analysis,signal}={}){
+  return new Promise((resolve,reject)=>{
+   if(signal?.aborted){reject(abortError());return;}
+   const job={task,priority,signal,resolve,reject};
+   job.onAbort=()=>{
+    const i=this.queue.indexOf(job);
+    if(i>=0){this.queue.splice(i,1);reject(abortError());}
+    else if(this.active===job)this.engine?.stopSearch();
+   };
+   signal?.addEventListener?.('abort',job.onAbort,{once:true});
+   let at=this.queue.findIndex(j=>j.priority<priority);if(at<0)at=this.queue.length;
+   this.queue.splice(at,0,job);
+   if(this.active?.live){this.active.preempted=true;this.engine?.stopSearch();}
+   this.pump();
+  });
+ }
+ // spec: {fen, multiPv, depth, onUpdate(snapshot), onDone(snapshot), onError(err)} or null to stop.
+ setLive(spec){
+  const prev=this.live;
+  this.live=spec||null;
+  if(prev&&prev!==spec&&this.active===prev)this.engine?.stopSearch();
+  this.pump();
+ }
+ newGame(){if(this.engine&&!this.booting)this.run(async e=>{e.worker.postMessage('ucinewgame');await e.wait('isready',l=>l==='readyok');},{priority:ENGINE_PRIORITY.hint}).catch(()=>{});}
+ pump(){
+  if(this.active)return;
+  const job=this.queue.shift();
+  if(job){this.exec(job);return;}
+  const spec=this.live;
+  if(!spec||spec.done||spec.failed||this.liveTimer)return;
+  this.liveTimer=setTimeout(()=>{this.liveTimer=null;if(!this.active&&!this.queue.length&&this.live===spec)this.exec(spec);else this.pump();},this.liveDelay);
+ }
+ async exec(job){
+  const isLive=job===this.live;
+  this.active=job;
+  if(isLive){job.live=true;job.preempted=false;}
+  let engine=null;
+  try{
+   engine=await this.ensure();
+   if(isLive)await this.searchLive(engine,job);
+   else{
+    if(job.signal?.aborted)throw abortError();
+    job.resolve(await job.task(engine,job.signal));
+   }
+  }catch(err){
+   if(engine&&(engine.closed||engine.bootError||/не ответил|занят/.test(err?.message||'')))this.drop(engine);
+   if(isLive){if(this.live===job&&!job.preempted){job.failed=true;try{job.onError?.(err);}catch{}}}
+   else job.reject(err);
+  }finally{
+   if(!isLive)job.signal?.removeEventListener?.('abort',job.onAbort);
+   this.active=null;
+   this.pump();
+  }
+ }
+ async searchLive(engine,spec){
+  const count=Math.max(1,Math.min(5,Number(spec.multiPv)||1));
+  const stale=()=>this.live!==spec||spec.preempted;
+  await engine.setMultiPv(count);
+  if(stale())return;
+  const byRank=new Map();let last=null;
+  engine.worker.postMessage('position fen '+spec.fen);
+  await engine.wait('go depth '+Math.max(1,Number(spec.depth)||20),l=>l.startsWith('bestmove '),600000,l=>{
+   const x=parseMultiInfo(l);
+   if(!x||x.multipv>count)return;
+   byRank.set(x.multipv,x);
+   const snap=liveSnapshot(byRank);
+   // Emit once per finished iteration (last rank arrived) or when the top line changes.
+   if(!snap||(last&&x.multipv!==count&&snap.depth===last.depth&&snap.lines[0].move===last.lines[0].move))return;
+   last=snap;
+   if(!stale())try{spec.onUpdate?.(snap);}catch{}
+  });
+  if(!stale()){spec.done=true;try{spec.onDone?.(last);}catch{}}
+ }
+}
