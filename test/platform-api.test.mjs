@@ -41,3 +41,14 @@ test('webChessComGame resolves game via local proxy or direct public archives on
  await assert.rejects(webChessComGame('alice','bullet','123',localFetcher,false),/ссылка/);
 });
 
+
+test('shared Chess.com archive module lists, sorts and finds games (used by server and Pages)',async()=>{
+ const {listGames,findGamePgn}=await import('../public/chesscom-archive.js');
+ const data={'games/archives':{archives:['https://x/2026/09','https://x/2026/10']},
+  'games/2026/10':{games:[{rules:'chess',pgn:'a',end_time:5,url:'https://www.chess.com/game/live/1'},{rules:'bughouse',pgn:'z',end_time:9}]},
+  'games/2026/09':{games:[{rules:'chess',pgn:'b',end_time:9,url:'https://www.chess.com/game/daily/2'}]}};
+ const get=async s=>data[s];
+ assert.deepEqual((await listGames(get)).map(g=>g.pgn),['b','a']);
+ assert.equal(await findGamePgn(get,'daily','2'),'b');
+ assert.equal(await findGamePgn(get,'live','999'),null);
+});
