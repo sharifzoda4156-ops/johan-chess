@@ -5,13 +5,13 @@ import {confirmDialog} from './dialog.js';
 import {Chess} from './chess.js';
 import {Engine,formatEngineProgress} from './engine.js';
 import {enginePath} from './engine-path.js';
-import {LEVELS,DEFAULT_ADAPTIVE,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveLevel,parseUci} from './training-core.js';
+import {ELO_MIN,ELO_MAX,DEFAULT_ELO,botStrength,normalizeElo,eloTitle,legacyLevelToElo,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveElo,parseUci} from './training-core.js';
 import {parseFenInput} from './share-core.js';
 const $=id=>document.getElementById(id);
 const STORAGE='jc-training-history-v1';
 function readHistory(){try{const data=JSON.parse(localStorage.getItem(STORAGE)||'[]');return Array.isArray(data)?data.filter(x=>x&&typeof x.pgn==='string'):[];}catch{return [];}}
 function storeHistory(record){try{localStorage.setItem(STORAGE,JSON.stringify([record,...readHistory()].slice(0,30)));return true;}catch{return false;}}
-function adaptiveIndex(user){try{const v=localStorage.getItem('jc-bot-level:'+user.toLowerCase());const n=v===null?DEFAULT_ADAPTIVE:Number(v);return Number.isInteger(n)&&n>=0&&n<LEVELS.length?n:DEFAULT_ADAPTIVE;}catch{return DEFAULT_ADAPTIVE;}}
+function adaptiveStart(user){try{const k=user.toLowerCase(),v=localStorage.getItem('jc-bot-elo:'+k);if(v!==null)return normalizeElo(Number(v));const old=localStorage.getItem('jc-bot-level:'+k);if(old!==null){const L=[0,3,6,10,15,20][Number(old)];if(L!==undefined)return legacyLevelToElo(L);}}catch{}return 1000;}
 function cloneClock(clock){return clock?{...clock}:null;}
 function outcomeTitle(end,color){
  if(!end)return 'Партия завершена';
@@ -25,10 +25,10 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  function historyList(){
   const select=$('playHistory');select.replaceChildren();
   const all=readHistory();
-  all.forEach((g,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=g.date+' · '+g.result+' · SF '+g.level;select.append(o);});
+  all.forEach((g,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=g.date+' · '+g.result+' · SF '+(g.elo||g.level);select.append(o);});
   select.disabled=!all.length||!!session;$('playOpenHistory').disabled=select.disabled;
  }
- function setView(next,from='home'){
+ function setView(next,from='home'){if(next==='bot')syncElo();
   view=next==='bot'?'bot':'hub';
   if(view==='bot')botReturnTo=from;
   if($('playHub'))$('playHub').hidden=view!=='hub';
@@ -42,13 +42,17 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if($('playBotTimeLabel'))$('playBotTimeLabel').textContent=label;
   if($('playBotTime')&&$('playBotTime').value!==v)$('playBotTime').value=v;
  }
- function syncLevelGrid(){
-  const v=$('playLevel').value;
-  for(const b of document.querySelectorAll('#playBotGrid button'))b.setAttribute('aria-pressed',String(b.dataset.level===v));
+ function syncElo(){
+  const adaptive=$('playAdaptive').getAttribute('aria-pressed')==='true',user=getUser()||'Johan0456',elo=adaptive?adaptiveStart(user):normalizeElo($('playElo').value);
+  if(adaptive)$('playElo').value=elo;
+  $('playEloValue').textContent='~'+elo;$('playEloTitle').textContent=eloTitle(elo);
+  $('playElo').style.setProperty('--fill',((elo-ELO_MIN)/(ELO_MAX-ELO_MIN)*100)+'%');
+  $('playAdaptive').querySelector('small').textContent=adaptive?'стартуем с ~'+elo+', ±100 за результат':'подстраивается под твой уровень';
+  for(const b of document.querySelectorAll('#playEloPresets button'))b.setAttribute('aria-pressed',String(!adaptive&&Number(b.dataset.elo)===elo));
  }
  function settings(enabled){
-  for(const id of ['playColor','playLevel','playTime','playBotTime','playFen','playStart','playBotStart','playHistory','playOpenHistory']){if($(id))$(id).disabled=!enabled;}
-  for(const b of document.querySelectorAll('#playColorGroup button,#playBotGrid button'))b.disabled=!enabled;
+  for(const id of ['playColor','playElo','playAdaptive','playTime','playBotTime','playFen','playStart','playBotStart','playHistory','playOpenHistory']){if($(id))$(id).disabled=!enabled;}
+  for(const b of document.querySelectorAll('#playColorGroup button,#playEloPresets button'))b.disabled=!enabled;
  }
  function syncColorGroup(){const v=$('playColor').value;for(const b of document.querySelectorAll('#playColorGroup button'))b.setAttribute('aria-pressed',String(b.dataset.color===v));}
  function syncSheetPrefs(){
@@ -88,7 +92,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  }
  function botReactToMove(s,m){
   if(!s||!m||s.sans.length-s.lastQuipPly<4)return;
-  const botName='Stockfish · ур. '+s.level;
+  const botName='Stockfish '+s.level;
   if(m.flags?.includes('k')||m.flags?.includes('q')){
    s.lastQuipPly=s.sans.length;
    pushChat(s,botName,m.color===s.color?'Надёжная рокировка! Король в безопасности.':'Я спрятал короля — перехожу к активной игре.');
@@ -179,7 +183,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    animateMoves,motionFactor:roundMotionFactor(CONTROLS[s.control]?.base,CONTROLS[s.control]?.increment,s.done)
   });
   const topColor=flip?'w':'b',bottomColor=opposite(topColor);
-  const nameFor=c=>c===s.color?s.user:'Stockfish · уровень '+s.level;
+  const nameFor=c=>c===s.color?s.user:'Stockfish '+s.level;
   $('playTopName').textContent=nameFor(topColor);
   $('playBottomName').textContent=nameFor(bottomColor);
   renderMaterial($('playTopMat'),rows,topColor);
@@ -238,13 +242,13 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const pgn=s.game.pgn(),hasMoves=s.game.history().length>0;
   finished=hasMoves?{pgn,user:s.user}:null;
   if(hasMoves){
-   const record={pgn,result:end.result,date:new Date().toISOString().slice(0,10),level:s.level,user:s.user};
+   const record={pgn,result:end.result,date:new Date().toISOString().slice(0,10),level:s.level,elo:s.level,user:s.user};
    if(!storeHistory(record))status('Партия завершена, но локальное сохранение не удалось.');
-   if(s.adaptive&&s.standard&&!s.replay){try{localStorage.setItem('jc-bot-level:'+s.user.toLowerCase(),String(adaptiveLevel(s.levelIndex,end.result,s.color)));}catch{}}
+   if(s.adaptive&&s.standard&&!s.replay){try{localStorage.setItem('jc-bot-elo:'+s.user.toLowerCase(),String(adaptiveElo(s.level,end.result,s.color)));}catch{}}
   }
   historyList();
   status(end.reason+' · '+end.result);
-  const botName='Stockfish · ур. '+s.level;
+  const botName='Stockfish '+s.level;
   const finMsg=end.result==='1/2-1/2'?'Боевая ничья! Хорошая партия.':end.result===resultFor(s.color)?'Отличная победа! Можешь открыть разбор, чтобы увидеть яркие моменты.':'На этот раз я оказался сильнее. Загляни в разбор — там видны ключевые моменты.';
   pushChat(s,botName,finMsg);
   draw();
@@ -283,7 +287,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    const r=remaining(s.clock,performance.now())[s.game.turn()];
    const budget=r===null?800:Math.max(10,Math.min(800,r-50));
    const began=performance.now();
-   const best=await s.engine.choose(s.startFen,s.game.history({verbose:true}).map(m=>m.from+m.to+(m.promotion||'')),budget);
+   const st=botStrength(s.level),best=await s.engine.choose(s.startFen,s.game.history({verbose:true}).map(m=>m.from+m.to+(m.promotion||'')),st.movetime?Math.min(budget,st.movetime):budget,st.depth);
    if(session!==s||id!==serial||s.done||s.turnToken!==token)return;
    const minPace=r===null||r>15000?380:r>5000?180:0;
    const targetDelay=Math.max(minPace,moveDuration(roundMotionFactor(CONTROLS[s.control]?.base,CONTROLS[s.control]?.increment))+140);
@@ -343,7 +347,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    if(session!==s||id!==serial||s.done||s.turnToken!==token)return;
    const best=await s.engine.choose(s.startFen,historyUci,550);
    if(session!==s||id!==serial||s.done||s.turnToken!==token)return;
-   await s.engine.setSkill(s.level);
+   await s.engine.setStrength(botStrength(s.level));
    if(session!==s||id!==serial||s.done||s.turnToken!==token)return;
    const parsed=parseUci(best);
    hint={fen,from:parsed.from,to:parsed.to,step:1};
@@ -383,7 +387,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if(top?.clock)s.clock={...top.clock,turn:s.game.turn(),since:performance.now()};
   else if(s.clock)s.clock={...s.clock,turn:s.game.turn(),since:performance.now()};
   status(s.game.isCheck()?'Ход отменён · шах!':'Ход отменён · твой ход');
-  pushChat(s,'Stockfish · ур. '+s.level,'Ход отменён — попробуем другой план!');
+  pushChat(s,'Stockfish '+s.level,'Ход отменён — попробуем другой план!');
   draw();
  }
  async function start(overrides={}){
@@ -394,15 +398,14 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const fen=rawFen?(parseFenInput(rawFen)||rawFen):'';
   try{game=fen?new Chess(fen):new Chess();const end=terminal(game);if(end)throw Error('В этой позиции партия уже окончена.');}
   catch(e){status('Некорректная стартовая позиция: '+e.message);return false;}
-  const user=getUser()||'Johan0456',choice=$('playLevel').value,adaptive=choice==='adaptive',levelIndex=adaptive?adaptiveIndex(user):LEVELS.indexOf(Number(choice));
-  if(levelIndex<0)return false;
+  const user=getUser()||'Johan0456',adaptive=$('playAdaptive').getAttribute('aria-pressed')==='true',elo=adaptive?adaptiveStart(user):normalizeElo($('playElo').value);
   const control=$('playTime').value;if(!CONTROLS[control])return false;
   const color=overrides.color??($('playColor').value==='random'?(Math.random()<.5?'w':'b'):$('playColor').value);
-  const level=LEVELS[levelIndex],id=++serial,standard=game.fen()===new Chess().fen();
-  const s={id,game,user,color,flipped:false,level,levelIndex,adaptive,standard,control,replay:!!overrides.replay,startFen:game.fen(),clock:null,engine:null,starting:true,thinking:false,hinting:false,done:false,end:null,turnToken:0,last:null,sans:[],frames:[{fen:game.fen(),last:null,clock:null}],viewPly:null,hasUnreadMove:false,renderedPly:-1,chat:[],lastQuipPly:-4};
+  const level=elo,id=++serial,standard=game.fen()===new Chess().fen();
+  const s={id,game,user,color,flipped:false,level,adaptive,standard,control,replay:!!overrides.replay,startFen:game.fen(),clock:null,engine:null,starting:true,thinking:false,hinting:false,done:false,end:null,turnToken:0,last:null,sans:[],frames:[{fen:game.fen(),last:null,clock:null}],viewPly:null,hasUnreadMove:false,renderedPly:-1,chat:[],lastQuipPly:-4};
   game.setHeader('Event',overrides.replay?'Johan Chess · повтор позиции':'Johan Chess · тренировка');
   game.setHeader('Site','Johan Chess');game.setHeader('Date',new Date().toISOString().slice(0,10).replaceAll('-','.'));
-  game.setHeader('White',color==='w'?user:'Stockfish '+level);game.setHeader('Black',color==='b'?user:'Stockfish '+level);
+  game.setHeader('White',color==='w'?user:'Stockfish '+level);game.setHeader('Black',color==='b'?user:'Stockfish '+level);game.setHeader(color==='w'?'BlackElo':'WhiteElo',String(level));
   game.setHeader('Result','*');game.setHeader('TimeControl',control==='free'?'-':String(CONTROLS[control].base/1000)+'+'+String(CONTROLS[control].increment/1000));
   session=s;finished=null;selected=null;promotions=[];hint=null;
   setOptionsOpen(false);setChatOpen(false);
@@ -414,12 +417,12 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if($('playReview'))$('playReview').hidden=true;
   $('playTopClock').textContent=$('playBottomClock').textContent=clockText(CONTROLS[control].base);
   $('playTopClock').classList.remove('low-time');$('playBottomClock').classList.remove('low-time');
-  pushChat(s,'Stockfish · ур. '+level,'Привет! Уровень Stockfish '+level+'. Удачи в партии!');
+  pushChat(s,'Stockfish '+level,'Привет! Я играю на уровне ~'+level+' Эло. Удачи в партии!');
   status('Запускаю Stockfish…');draw();
   try{
    s.engine=new Engine(enginePath,{onProgress:p=>{if(session===s&&s.starting)status(formatEngineProgress(p));}});
    await s.engine.init();if(session!==s)return false;
-   await s.engine.setSkill(level);if(session!==s)return false;
+   await s.engine.setStrength(botStrength(level));if(session!==s)return false;
    s.starting=false;s.clock=makeClock(control,game.turn(),performance.now());
    s.frames[0].clock=cloneClock(s.clock);
    timer=setInterval(tick,100);
@@ -435,30 +438,6 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  }
  $('playStart').onclick=()=>start({fen:''});
  if($('playBotStart'))$('playBotStart').onclick=()=>start();
- for(const tab of document.querySelectorAll('[data-home-tab]')){
-  tab.onclick=()=>{
-   const target=tab.dataset.homeTab;
-   for(const b of document.querySelectorAll('[data-home-tab]'))b.setAttribute('aria-pressed',String(b===tab));
-   if($('homeQuickPanel'))$('homeQuickPanel').hidden=target!=='quick';
-   if($('homeOnlinePanel'))$('homeOnlinePanel').hidden=target!=='online';
-  };
- }
- for(const tile of document.querySelectorAll('[data-quick-play]')){
-  tile.onclick=()=>{
-   if(session&&!session.done)return;
-   const ctrl=tile.dataset.quickPlay;
-   if(ctrl&&CONTROLS[ctrl]){$('playTime').value=ctrl;syncTimeLabels();}
-   start({fen:''});
-  };
- }
- for(const tile of document.querySelectorAll('[data-quick-online]')){
-  tile.onclick=()=>{
-   if(session&&!session.done)return;
-   const ctrl=tile.dataset.quickOnline;
-   if(ctrl&&$('onlineControl'))$('onlineControl').value=ctrl;
-   goOnline?.({friend:false});
-  };
- }
  if($('playBack'))$('playBack').onclick=()=>{if(session)return;if(view==='bot'&&botReturnTo==='hub'){setView('hub');return;}goHome?.();};
  if($('playGameBackBtn'))$('playGameBackBtn').onclick=async()=>{
   const s=session;if(!s)return;
@@ -477,8 +456,9 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  if($('playHistoryToggle'))$('playHistoryToggle').onclick=()=>{const p=$('playHistoryPanel');if(p){p.hidden=!p.hidden;if(!p.hidden)p.open=true;}};
  $('playTime').onchange=syncTimeLabels;
  if($('playBotTime'))$('playBotTime').onchange=()=>{$('playTime').value=$('playBotTime').value;syncTimeLabels();};
- for(const b of document.querySelectorAll('#playBotGrid button'))b.onclick=()=>{if(session)return;$('playLevel').value=b.dataset.level;syncLevelGrid();};
- $('playLevel').onchange=syncLevelGrid;
+ $('playAdaptive').onclick=()=>{if(session)return;const on=$('playAdaptive').getAttribute('aria-pressed')!=='true';$('playAdaptive').setAttribute('aria-pressed',String(on));syncElo();};
+ $('playElo').oninput=()=>{if(session)return;$('playAdaptive').setAttribute('aria-pressed','false');syncElo();};
+ for(const b of document.querySelectorAll('#playEloPresets button'))b.onclick=()=>{if(session)return;$('playAdaptive').setAttribute('aria-pressed','false');$('playElo').value=b.dataset.elo;syncElo();};
  if($('playOptionsBtn'))$('playOptionsBtn').onclick=()=>setOptionsOpen(true);
  if($('playOptionsClose'))$('playOptionsClose').onclick=()=>setOptionsOpen(false);
  if($('playOptionsSheet'))$('playOptionsSheet').onclick=e=>{if(e.target===$('playOptionsSheet'))setOptionsOpen(false);};
@@ -494,7 +474,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  for(const b of document.querySelectorAll('#playChatQuick button'))b.onclick=()=>{
   const s=session,msg=b.dataset.msg;if(!s||!msg)return;
   pushChat(s,s.user,msg,true);
-  pushChat(s,'Stockfish · ур. '+s.level,BOT_REPLIES[msg]||'Отличный настрой! Продолжаем игру.');
+  pushChat(s,'Stockfish '+s.level,BOT_REPLIES[msg]||'Отличный настрой! Продолжаем игру.');
  };
  if($('playHint'))$('playHint').onclick=()=>requestHint();
  if($('playUndo'))$('playUndo').onclick=()=>undoMove();
@@ -536,7 +516,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  document.addEventListener('jc-play-view',e=>{if(!session)setView(e.detail?.view||'hub',e.detail?.from||'home');});
  for(const b of document.querySelectorAll('#playColorGroup button'))b.onclick=()=>{if(session)return;$('playColor').value=b.dataset.color;syncColorGroup();};
  $('playColor').onchange=syncColorGroup;
- syncColorGroup();syncLevelGrid();syncTimeLabels();setView('hub');
+ syncColorGroup();syncElo();syncTimeLabels();setView('hub');
  historyList();
  return {
   active:()=>!!session&&!session.done,

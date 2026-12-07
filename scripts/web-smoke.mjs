@@ -29,28 +29,19 @@ try{
   await page.goto(url,{waitUntil:'load'});
   await page.waitForFunction(()=>document.querySelector('#homePlayed').textContent!=='—');
   assert.equal(await page.locator('html').getAttribute('data-hosting'),'pages');
-  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('img.brand-logo,#homeQuickPanel img.home-watermark')].every(img=>img.complete&&img.naturalWidth>0)),'Brand & watermark SVGs loaded');
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('img.brand-logo')].every(img=>img.complete&&img.naturalWidth>0)),'Brand & watermark SVGs loaded');
 
-  // Home Lobby geometry check: 3x3 Quick-Start Grid + 4 equal-width stacked lobby actions + stats above bottom nav
+  // Home: список Онлайн → Друг → Бот → Анализ, без вкладок и сетки контролей времени
   const homeGeom=await page.evaluate(()=>{
-   const tiles=[...document.querySelectorAll('#homeQuickPanel .quick-tile')].map(e=>e.getBoundingClientRect());
-   const actions=[...document.querySelectorAll('.lobby-actions .lobby-action-btn')].map(e=>e.getBoundingClientRect());
+   const actions=[...document.querySelectorAll('.lobby-actions .lobby-action-btn')];
    const stats=document.querySelector('.home-stats').getBoundingClientRect();
    const nav=document.querySelector('.bottom-nav').getBoundingClientRect();
-   return {tiles,actions,statsBottom:stats.bottom,navTop:nav.top};
+   return {order:actions.map(e=>e.dataset.go),widths:actions.map(e=>e.getBoundingClientRect().width),statsBottom:stats.bottom,navTop:nav.top,legacy:document.querySelectorAll('[data-home-tab],[data-quick-play],[data-quick-online],.quick-tile').length};
   });
-  assert.equal(homeGeom.tiles.length,9);
-  for(const row of [0,3,6]){
-   assert.ok(Math.abs(homeGeom.tiles[row].y-homeGeom.tiles[row+1].y)<=1&&Math.abs(homeGeom.tiles[row+1].y-homeGeom.tiles[row+2].y)<=1,'Quick-start tiles form 3x3 grid');
-  }
-  assert.equal(homeGeom.actions.length,4);
-  for(const a of homeGeom.actions)assert.ok(Math.abs(a.width-homeGeom.actions[0].width)<=1,'Lobby action rows share exact 100% width');
+  assert.deepEqual(homeGeom.order,['online','friend','play-bot','review'],'Home order: online, friend, bot, analysis');
+  assert.equal(homeGeom.legacy,0,'No quick-start grid or home tabs');
+  for(const w of homeGeom.widths)assert.ok(Math.abs(w-homeGeom.widths[0])<=1,'Lobby action rows share exact width');
   if(viewport.height>=800)assert.ok(homeGeom.statsBottom<=homeGeom.navTop+2,'Home lobby fits above bottom nav');
-
-  // Switching Home Online tab reveals Lichess quick controls cleanly
-  await page.locator('[data-home-tab="online"]').click();
-  assert.equal(await page.locator('#homeOnlinePanel').isVisible(),true);
-  await page.locator('[data-home-tab="quick"]').click();
 
   // Play with a Friend (zero-login): auto-creates SVG QR code, invite URL, and persistent Guest ID
   await page.locator('.lobby-actions [data-go="friend"]').first().click();
@@ -185,7 +176,13 @@ try{
   await page.locator('[data-tab="home"]').click();
   await page.locator('.lobby-actions [data-go="play-bot"]').first().click();
   assert.equal(await page.locator('#playTopbarTitle').textContent(),'Игра с ботом');
-  await page.locator('#playBotGrid [data-level="0"]').click();
+  await page.locator('#playElo').fill('600');
+  assert.equal(await page.locator('#playEloValue').textContent(),'~600');
+  assert.equal(await page.locator('#playEloPresets [data-elo="2400"]').isVisible(),true);
+  await page.locator('#playEloPresets [data-elo="2400"]').click();
+  assert.equal(await page.locator('#playEloValue').textContent(),'~2400');
+  await page.locator('#playEloPresets [data-elo="600"]').click();
+  await page.locator('.play-accordion summary').first().click();
   await page.locator('#playBotTime').selectOption('free');
   assert.equal(await page.locator('#playBotTimeLabel').textContent(),'Без часов');
   await page.locator('#playBotStart').click();
