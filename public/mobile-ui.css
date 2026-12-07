@@ -632,3 +632,42 @@ body.review-board-focus #coach{
  .game-topbar button,.game-top-btn{min-height:34px;height:34px}
  .game-toolbar button{min-height:42px}
 }
+
+/* Live analysis: toggle in the review top bar, depth on the eval bar, top-3 Stockfish lines under it. */
+.review-live-toggle{color:var(--muted)}
+.review-live-toggle.is-on{color:var(--accent)}
+.game-topbar button.review-live-toggle.is-on:hover:not(:disabled){color:var(--accent)}
+.review-eval-depth{
+ position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:0 6px;border-radius:99px;
+ font:700 9.5px/13px system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.1px;
+ background:rgba(11,14,20,.72);color:#cbd5e1;pointer-events:none;
+}
+.review-eval-depth[hidden]{display:none}
+.review-live{background:var(--chrome);border-bottom:1px solid var(--line);padding:2px 6px;min-width:0;overflow:hidden}
+.review-live[hidden]{display:none}
+.review-live-lines{display:flex;flex-direction:column;gap:1px;min-width:0}
+.review-live-line{
+ display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:8px;width:100%;min-width:0;
+ height:21px;min-height:21px;padding:0 4px 0 0;margin:0;border:0;border-radius:6px;background:transparent;
+ color:var(--muted);font-size:12.5px;line-height:21px;text-align:left;cursor:pointer;
+}
+.review-live-line:hover:not(:disabled){background:rgba(255,255,255,.05);border:0}
+.review-live-line.is-best{color:var(--ink)}
+.review-live-score{
+ display:block;height:17px;border-radius:5px;text-align:center;font:760 11px/17px system-ui,sans-serif;
+ font-variant-numeric:tabular-nums;letter-spacing:-.2px;
+}
+.review-live-score.is-white{background:#e8edf3;color:#0b0e14}
+.review-live-score.is-black{background:#0b0e14;color:#e8edf3;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.review-live-pv{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.review-live-move{border-radius:4px;padding:0 1px}
+.review-live-move:hover{background:rgba(34,197,94,.18);color:var(--ink)}
+.review-live-note{margin:0;height:21px;line-height:21px;padding-left:4px;font-size:12px;color:var(--muted)}
+body.review-board-focus.review-live #reviewBoardShell{grid-template-rows:48px 18px 71px 32px minmax(0,1fr) 54px 44px}
+@media(max-height:660px){body.review-board-focus.review-live #reviewBoardShell{grid-template-rows:48px 18px 49px 32px minmax(0,1fr) 50px 42px}.review-live-line:nth-child(n+3){display:none}}
+@media(orientation:landscape) and (max-height:550px){
+ body.review-board-focus.review-live #reviewBoardShell{grid-template-rows:36px 14px 27px 26px minmax(0,1fr) 44px 36px}
+ .review-live-line:nth-child(n+2){display:none}
+}
+.review-live-line:not(.is-best) .review-live-pv{color:var(--muted)}
+@media(min-width:900px){body.review-live #reviewBoardShell #board{width:min(100%,460px,max(300px,calc(100dvh - 412px)))}}

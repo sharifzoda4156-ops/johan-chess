@@ -17,6 +17,7 @@ try{
     const id=mode==='play'?'playBoard':mode==='online'?'onlineBoard':'board';
     $(mode==='play'?'playArea':mode==='online'?'onlineGame':'review').hidden=false;
     if(mode==='online'){$('onlineLogin').hidden=true;$('onlineAccount').hidden=true;}
+    if(mode==='review'){document.body.classList.add('review-live');$('reviewLive').hidden=false;for(let i=0;i<3;i++){const b=document.createElement('button');b.className='review-live-line';b.innerHTML='<span class="review-live-score is-white">+0.35</span><span class="review-live-pv">'+'12. Nf3 Nc6 '.repeat(20)+'</span>';$('reviewLiveLines').append(b);}}
     const board=$(id);for(let i=0;i<64;i++){const c=document.createElement('div');c.className='square '+((i+Math.floor(i/8))%2?'dark':'light');board.append(c);}
    },mode);
    const box=()=>page.evaluate(mode=>{

@@ -19,19 +19,26 @@ import {hasOpenDialog,closeOpenDialog} from './dialog.js';
 import {initCoach,rememberGame,coachBusy} from './android-coach.js';
 import {Chess} from './chess.js';
 import {normalizePgn,splitPgn,buildPgn} from './pgn.js';
-import {Engine,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
+import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgress,warmEngineCache} from './engine.js';
 import {enginePath} from './engine-path.js';
 import {MOVE_CLASSES,classifyMove,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,scoreValue,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
-let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, engine=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
+let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, analysisAbort=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
 let openingMap=null,openingPromise=null,detectedOpening=null;
-let explore=null,exploreSelected=null,explorePromo=[],retryTarget=null,reviewHint=null,reviewHintBusy=false,hintEngine=null;
+let explore=null,exploreSelected=null,explorePromo=[],retryTarget=null,reviewHint=null,reviewHintBusy=false,hintAbort=null;
+// One Stockfish for review analysis, hints and live analysis; progress only fires while it boots.
+const engineHub=new EngineHub(enginePath);let engineStatus=null;
+engineHub.onProgress(p=>engineStatus?.(formatEngineProgress(p)));
+function engineRun(task,priority,signal,onStatus){engineStatus=onStatus||null;return engineHub.run(task,{priority,signal}).finally(()=>{if(engineStatus===onStatus)engineStatus=null;});}
+// Live analysis: while the review board is on screen Stockfish keeps thinking about the shown position.
+const LIVE_DEPTH=22,LIVE_LINES=3,LIVE_KEY='jc-live-analysis-v1';
+let liveOn=(()=>{try{return localStorage.getItem(LIVE_KEY)!=='off';}catch{return true;}})(),live=null,liveFrame=0,liveArrow=null;
 initThemes();initBoardMotion();initSoundSetting();
 const navigation=initNavigation();
 const isDesktop=()=>globalThis.matchMedia?.('(min-width: 900px)').matches===true;
 let reviewFocus=false,reviewStripMoves=null;
-function syncReviewFocus(){const visible=!document.querySelector('[data-screen="review"]').hidden;const focus=!!(visible&&reviewFocus&&game&&!onlineLocked&&!training?.active()&&!isDesktop());document.body.classList.toggle('review-board-focus',focus);$('reviewOpenBoard').hidden=!game||isDesktop();}
+function syncReviewFocus(){const visible=!document.querySelector('[data-screen="review"]').hidden;const focus=!!(visible&&reviewFocus&&game&&!onlineLocked&&!training?.active()&&!isDesktop());document.body.classList.toggle('review-board-focus',focus);$('reviewOpenBoard').hidden=!game||isDesktop();syncLive();}
 function openReviewBoard(value){reviewFocus=!!value;syncReviewFocus();if(!isDesktop())window.scrollTo({top:0,behavior:'auto'});}
 document.addEventListener('jc-screen',syncReviewFocus);
 globalThis.matchMedia?.('(min-width: 900px)').addEventListener?.('change',syncReviewFocus);
@@ -90,9 +97,76 @@ function matchOpening(moveList){
  return found;
 }
 function clearExplore(keepRetry=false){
- if(hintEngine){hintEngine.close();hintEngine=null;}
+ hintAbort?.abort();hintAbort=null;
  explore=null;exploreSelected=null;explorePromo=[];reviewHint=null;reviewHintBusy=false;
  if(!keepRetry)retryTarget=null;
+}
+function reviewBoardVisible(){
+ if(!game||document.hidden)return false;
+ const screen=document.querySelector('[data-screen="review"]');
+ return !!screen&&!screen.hidden&&!$('review').hidden&&(isDesktop()||document.body.classList.contains('review-board-focus'));
+}
+function syncLive(){
+ const c=game?currentDisplayChess():null;
+ const want=liveOn&&!onlineLocked&&!busy&&!training?.active()&&reviewBoardVisible()&&!!c&&!c.isGameOver();
+ if(!want){
+  if(engineHub.live)engineHub.setLive(null);
+  if(live?.running)live=null;
+  renderLivePanel();return;
+ }
+ const fen=c.fen();
+ if(live?.fen===fen&&!live.error&&(engineHub.live?.fen===fen||!live.running)){renderLivePanel();return;}
+ const state=live={fen,side:c.turn(),depth:0,lines:[],running:true,error:false};
+ engineHub.setLive({fen,multiPv:Math.min(LIVE_LINES,c.moves().length),depth:LIVE_DEPTH,
+  onUpdate:snap=>{if(live!==state)return;state.depth=snap.depth;state.lines=snap.lines;scheduleLiveRender();},
+  onDone:()=>{if(live===state){state.running=false;scheduleLiveRender();}},
+  onError:()=>{if(live===state){state.running=false;state.error=true;scheduleLiveRender();}}});
+ renderLivePanel();
+}
+function liveFor(fen){return liveOn&&live&&live.fen===fen&&live.lines.length?live:null;}
+function scheduleLiveRender(){
+ if(liveFrame)return;
+ const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const best=c?liveFor(c.fen())?.lines[0]?.move||null:null;if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}};
+ liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
+}
+function liveTokens(fen,pv){
+ return pvToSan(fen,pv,8).map((m,i)=>({uci:m.uci,text:(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'… ':'')+m.san}));
+}
+function playLiveLine(fen,ucis){
+ for(const [i,u] of ucis.entries()){
+  const c=currentDisplayChess();if(!c||(i===0&&c.fen()!==fen))return;
+  const m=c.moves({verbose:true}).find(x=>x.from+x.to+(x.promotion||'')===u);
+  if(!m)return;
+  applyExploreMove(m,'tap',i<ucis.length-1);
+ }
+}
+function renderLivePanel(){
+ const panel=$('reviewLive'),toggle=$('reviewLiveToggle');
+ if(toggle){toggle.setAttribute('aria-pressed',String(liveOn));toggle.classList.toggle('is-on',liveOn);toggle.disabled=onlineLocked;}
+ const show=liveOn&&!!game&&!onlineLocked;
+ document.body.classList.toggle('review-live',show);
+ if(!panel)return;
+ panel.hidden=!show;
+ if(!show)return;
+ const c=currentDisplayChess(),fen=c?.fen(),data=fen&&live?.fen===fen?live:null;
+ const rows=[];
+ if(c?.isGameOver())rows.push(elem('p',c.isCheckmate()?'Мат — партия окончена':'Ничья — партия окончена','review-live-note'));
+ else if(busy)rows.push(elem('p','Пауза: идёт полный анализ партии','review-live-note'));
+ else if(!data||!data.lines.length)rows.push(elem('p',data?.error?'Stockfish недоступен':engineHub.ready?'Stockfish считает…':'Запускаю Stockfish…','review-live-note'));
+ else for(const [idx,l] of data.lines.entries()){
+  const btn=elem('button',undefined,'review-live-line'+(idx===0?' is-best':''));btn.type='button';
+  const ws=whitePov(l.score,data.side);
+  btn.append(elem('span',displayScore(ws),'review-live-score '+(ws&&(ws.kind==='mate'?ws.value>0:ws.value>=0)?'is-white':'is-black')));
+  const pv=elem('span',undefined,'review-live-pv');
+  for(const [i,t] of liveTokens(data.fen,l.pv).entries()){const tok=elem('span',t.text,'review-live-move');tok.dataset.i=String(i);pv.append(tok,' ');}
+  btn.append(pv);
+  btn.onclick=e=>{const upto=Number(e.target?.closest?.('[data-i]')?.dataset.i||0);playLiveLine(data.fen,(l.pv||[]).slice(0,upto+1));};
+  btn.title='Сыграть линию на доске';
+  rows.push(btn);
+ }
+ $('reviewLiveLines').replaceChildren(...rows);
+ const depthEl=$('reviewEvalDepth');
+ if(depthEl){depthEl.hidden=!data?.depth;depthEl.textContent=data?.depth?'глубина '+data.depth:'';depthEl.title=data?.running?'Stockfish продолжает считать':'Анализ завершён';}
 }
 function currentDisplayChess(){
  if(explore)return explore.chess;
@@ -106,7 +180,10 @@ function renderEvalBar(){
  if(cur?.isDraw()){fill.style.width='50%';txt.textContent='½-½';return;}
  let whiteScore=null;
  const curFen=cur?.fen();
- if(positionEval&&curFen&&positionEval.fen===curFen&&positionEval.score){
+ const liveData=curFen?liveFor(curFen):null;
+ if(liveData){
+  whiteScore=whitePov(liveData.lines[0].score,liveData.side);
+ }else if(positionEval&&curFen&&positionEval.fen===curFen&&positionEval.score){
   whiteScore=whitePov(positionEval.score,positionEval.side);
  }else if(!explore&&results.length){
   if(cursor>0&&results[cursor-1])whiteScore=whitePov(results[cursor-1].playedScore,results[cursor-1].color);
@@ -119,7 +196,7 @@ function renderEvalBar(){
  txt.textContent=displayScore(whiteScore);
 }
 function openLoadedFen(c,rawSource){
- clearExplore();historical=null;onlineReviewName='';game=c;moves=[];startFen=c.fen();positions=[startFen];pgn=rawSource||startFen;results=[];positionEval=null;analysisDepth=null;cursor=0;detectedOpening=null;
+ clearExplore();historical=null;onlineReviewName='';game=c;moves=[];startFen=c.fen();positions=[startFen];pgn=rawSource||startFen;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();detectedOpening=null;
  sideFilter='both';syncSideFilterUI();flipped=c.turn()==='b';
  $('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;
  if(isDesktop()&&$('importSource'))$('importSource').open=false;
@@ -141,7 +218,7 @@ function load(text,study=null){
   if(c.getHeaders().FEN)return openLoadedFen(c,normalized);
   throw Error('В PGN нет ходов. Вставь полную партию или позицию FEN.');
  }
- clearExplore();historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;
+ clearExplore();historical=study;onlineReviewName='';game=c;moves=h;startFen=h[0].before;positions=[startFen,...h.map(m=>m.after)];pgn=text;results=[];positionEval=null;analysisDepth=null;cursor=0;live=null;engineHub.newGame();
  detectedOpening=matchOpening(moves);
  if(!openingMap&&startFen===STANDARD_FEN)loadOpeningBook().then(()=>{if(game===c){detectedOpening=matchOpening(moves);renderCoach();renderReport();}});
  const mine=historical?null:matchedSide();sideFilter=mine?'mine':'both';syncSideFilterUI();flipped=historical?historical.result==='0-1':mine==='b';$('review').hidden=false;lastLoadedInput=normalizePgn($('pgn')?.value||'');syncAnalyzeButton();$('export').disabled=true;$('progress').hidden=true;if(isDesktop()&&$('importSource'))$('importSource').open=false;openReviewBoard(true);render();if(isDesktop())$('review').scrollIntoView({behavior:'auto',block:'start'});status((historical?historical.title+' · '+historical.year:'Партия загружена')+': '+h.length+' полуходов.');return true;
@@ -181,7 +258,7 @@ function syncAnalyzeButton(){
 }
 $('pgn').addEventListener('input',syncAnalyzeButton);
 $('pgn').addEventListener('change',syncAnalyzeButton);
-function setBusy(v){busy=v;for(const id of ['fetch','load','games','user','depth'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);}
+function setBusy(v){busy=v;for(const id of ['fetch','load','games','user','depth'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);syncLive();}
 function pvToSan(fen,pvUci,limit=8){
  const c=new Chess(fen),out=[];
  for(const u of (pvUci||[]).slice(0,limit)){
@@ -217,13 +294,11 @@ $('analyze').onclick=async()=>{
   }
   const targetFen=targetChess.fen();
   setBusy(true);positionEval=null;render();$('export').disabled=true;
-  const progress=$('progress');progress.hidden=false;progress.max=1;progress.value=0;let local;
+  const progress=$('progress');progress.hidden=false;progress.max=1;progress.value=0;
   try{
-   status('Запускаю Stockfish для позиции…');
-   local=new Engine(enginePath,{onProgress:p=>{if(id===runId)status(formatEngineProgress(p));}});engine=local;await local.init();
-   if(id!==runId)return;
-   status('Stockfish анализирует позицию (глубина '+depth+')…');
-   const multi=await local.searchMulti(targetFen,[],depth,3);
+   const ac=analysisAbort=new AbortController();
+   status(engineHub.ready?'Stockfish анализирует позицию (глубина '+depth+')…':'Запускаю Stockfish для позиции…');
+   const multi=await engineRun(e=>{if(id===runId)status('Stockfish анализирует позицию (глубина '+depth+')…');return e.searchMulti(targetFen,[],depth,3);},ENGINE_PRIORITY.analysis,ac.signal,t=>{if(id===runId)status(t);});
    if(id!==runId)return;
    const lines=(multi.lines||[]).slice(0,3).map(l=>{
     const items=pvToSan(targetFen,l.pv?.length?l.pv:[l.move],8);
@@ -234,25 +309,25 @@ $('analyze').onclick=async()=>{
    status('Позиция проанализирована (глубина '+depth+').');
    $('export').disabled=false;
   }catch(e){if(id===runId)status('Анализ прерван: '+e.message);}
-  finally{if(id===runId){local?.close();engine=null;setBusy(false);render();$('export').disabled=!(results.length||positionEval);}}
+  finally{if(id===runId){analysisAbort=null;setBusy(false);render();$('export').disabled=!(results.length||positionEval);}}
   return;
  }
- clearExplore();setBusy(true);results=[];positionEval=null;render();$('export').disabled=true;const progress=$('progress');progress.hidden=false;progress.max=moves.length;progress.value=0;let local;
+ clearExplore();setBusy(true);results=[];positionEval=null;render();$('export').disabled=true;const progress=$('progress');progress.hidden=false;progress.max=moves.length;progress.value=0;const ac=analysisAbort=new AbortController();
  try{
   if(startFen===STANDARD_FEN)await loadOpeningBook();
   if(id!==runId)return;
   detectedOpening=startFen===STANDARD_FEN?matchOpening(moves):null;
   const bookPlies=detectedOpening?Math.min(detectedOpening.ply,12):0;
-  status('Запускаю Stockfish…');local=new Engine(enginePath,{onProgress:p=>{if(id===runId)status(formatEngineProgress(p));}});engine=local;await local.init();const prefix=[];
+  if(!engineHub.ready)status('Запускаю Stockfish…');const prefix=[],onStatus=t=>{if(id===runId)status(t);};
   for(let i=0;i<moves.length;i++){
    if(id!==runId)return;
    const m=moves[i],actualMove=uci(m);
    status(`Анализ ${i+1} / ${moves.length} · ${m.san}`);
-   const multi=await local.searchMulti(startFen,prefix,depth,2);
+   const multi=await engineRun(e=>e.searchMulti(startFen,prefix,depth,2),ENGINE_PRIORITY.analysis,ac.signal,onStatus);
    if(id!==runId)return;
    const isBest=multi.best===actualMove;
    const secondLine=multi.lines.find(l=>l.move&&l.move!==multi.best)||null;
-   const played=isBest?multi:(secondLine&&secondLine.move===actualMove?secondLine:await local.search(startFen,prefix,depth,actualMove));
+   const played=isBest?multi:(secondLine&&secondLine.move===actualMove?secondLine:await engineRun(e=>e.search(startFen,prefix,depth,actualMove),ENGINE_PRIORITY.analysis,ac.signal,onStatus));
    if(id!==runId)return;
    const isBook=i<bookPlies;
    const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:played.pv,Chess});
@@ -265,11 +340,11 @@ $('analyze').onclick=async()=>{
   const completedContext=coachContext();if(!historical){rememberGame(completedContext);refreshProfile();}
   status('Анализ завершён · выбери ключевой момент.');$('export').disabled=false;
  }catch(e){if(id===runId)status('Анализ прерван: '+e.message);}
- finally{if(id===runId){local?.close();engine=null;setBusy(false);render();$('export').disabled=!(results.length||positionEval);}}
+ finally{if(id===runId){analysisAbort=null;setBusy(false);render();$('export').disabled=!(results.length||positionEval);}}
 };
-$('stop').onclick=()=>{runId++;engine?.close();engine=null;setBusy(false);status('Анализ остановлен. Частичный отчёт сохранён на экране.');$('export').disabled=!(results.length||positionEval);render();};
+$('stop').onclick=()=>{runId++;analysisAbort?.abort();analysisAbort=null;setBusy(false);status('Анализ остановлен. Частичный отчёт сохранён на экране.');$('export').disabled=!(results.length||positionEval);render();};
 function render(){if(!game)return;syncPgnButtons();renderBoard();renderCoach();renderReport();}
-function applyExploreMove(move,via='tap'){
+function applyExploreMove(move,via='tap',quiet=false){
  if(!game)return;
  const base=explore?explore.chess:new Chess(positions[cursor]);
  const next=new Chess(base.fen());
@@ -278,6 +353,7 @@ function applyExploreMove(move,via='tap'){
  if(!explore)explore={baseCursor:cursor,chess:next,frames:[{fen:positions[cursor],last:moves[cursor-1]||null},{fen:next.fen(),last:played}]};
  else{explore.chess=next;explore.frames.push({fen:next.fen(),last:played});}
  exploreSelected=null;explorePromo=[];reviewHint=null;
+ if(quiet)return;
  playSound(soundForMove(played,next));
  // Check if user was retrying a mistake from this position
  if(retryTarget&&retryTarget.ply===explore.baseCursor&&explore.frames.length===2){
@@ -327,22 +403,27 @@ async function requestReviewHint(){
   renderBoard();renderCoach();
   return;
  }
+ // Live analysis already knows a reasonably deep best move for this position.
+ const liveBest=liveFor(fen);
+ if(liveBest&&liveBest.depth>=10&&liveBest.lines[0].move){
+  const u=liveBest.lines[0].move;
+  reviewHint={fen,from:u.slice(0,2),to:u.slice(2,4),step:1};
+  renderBoard();renderCoach();
+  return;
+ }
  if(busy)return;
  reviewHintBusy=true;exploreSelected=null;
  status('Stockfish ищет лучшую подсказку…');renderBoard();
  try{
-  if(hintEngine){hintEngine.close();hintEngine=null;}
-  const local=new Engine(enginePath,{onProgress:p=>{if(hintEngine===local)status(formatEngineProgress(p));}});hintEngine=local;
-  await local.init();
-  await local.setSkill(20);
-  const best=await local.choose(fen,[],550);
-  if(hintEngine===local){local.close();hintEngine=null;}
-  if(currentDisplayChess()?.fen()===fen&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best)){
+  hintAbort?.abort();const ac=hintAbort=new AbortController();
+  const best=await engineRun(e=>e.choose(fen,[],550),ENGINE_PRIORITY.hint,ac.signal,t=>{if(hintAbort===ac)status(t);});
+  if(hintAbort===ac)hintAbort=null;
+  if(!ac.signal.aborted&&currentDisplayChess()?.fen()===fen&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best)){
    reviewHint={fen,from:best.slice(0,2),to:best.slice(2,4),step:1};
    status('Подсказка: ходи подсвеченной фигурой (нажми ещё раз для хода)');
   }
  }catch(e){
-  status('Не удалось получить подсказку');
+  if(e?.name!=='AbortError')status('Не удалось получить подсказку');
  }finally{
   reviewHintBusy=false;renderBoard();renderCoach();
  }
@@ -384,6 +465,8 @@ function renderBoard(animateMoves=[]){
  }else if(positionEval&&positionEval.fen===c.fen()&&positionEval.best){
   arrows=[{from:positionEval.best.slice(0,2),to:positionEval.best.slice(2,4),brush:'best'}];
  }
+ liveArrow=liveFor(c.fen())?.lines[0]?.move||null;
+ if(!arrows.length&&liveArrow)arrows=[{from:liveArrow.slice(0,2),to:liveArrow.slice(2,4),brush:'best'}];
  const badge=curResult&&lastMove?{square:lastMove.to,symbol:curResult.symbol,kind:curResult.kind}:null;
  renderBoardView($('board'),{
   rows,flip:flipped,interactive:true,disabled:explorePromo.length>0,
@@ -408,6 +491,7 @@ function renderBoard(animateMoves=[]){
   $('reviewHint').classList.toggle('is-active',!!activeHint);
  }
  if($('reviewKeyMove'))$('reviewKeyMove').disabled=!results.some(r=>matchesSideFilter(r)&&isKeyClass(r.kind));
+ syncLive();
 }
 function syncReviewStrip(){
  const strip=$('reviewMoveStrip');
@@ -442,6 +526,8 @@ function go(n){
 }
 $('first').onclick=()=>go(0);$('back').onclick=()=>explore?undoReviewExplore():go(cursor-1);$('next').onclick=()=>explore?(clearExplore(),renderBoard(),renderCoach()):go(cursor+1);$('last').onclick=()=>go(moves.length);$('flip').onclick=()=>{flipped=!flipped;renderBoard();};
 if($('reviewHint'))$('reviewHint').onclick=()=>requestReviewHint();
+if($('reviewLiveToggle'))$('reviewLiveToggle').onclick=()=>{liveOn=!liveOn;try{localStorage.setItem(LIVE_KEY,liveOn?'on':'off');}catch{}if(!liveOn)live=null;syncLive();renderBoard();};
+document.addEventListener('visibilitychange',syncLive);
 if($('reviewUndo'))$('reviewUndo').onclick=()=>undoReviewExplore();
 if($('reviewKeyMove'))$('reviewKeyMove').onclick=()=>jumpNextKeyMove();
 if($('reviewExplorePill'))$('reviewExplorePill').onclick=()=>{clearExplore();renderBoard();renderCoach();};

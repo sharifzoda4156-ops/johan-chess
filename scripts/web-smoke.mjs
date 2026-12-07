@@ -26,6 +26,7 @@ try{
    lichessCalls++;
    await route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/x-chess-pgn'},body:lichessCalls===1?'[Result "*"]\n\n1. e4 *':pgn});
   });
+  await page.addInitScript(()=>{const W=window.Worker;if(!W)return;window.__jcWorkers=0;window.Worker=class extends W{constructor(...a){super(...a);window.__jcWorkers++;}};});
   await page.goto(url,{waitUntil:'load'});
   await page.waitForFunction(()=>document.querySelector('#homePlayed').textContent!=='—');
   assert.equal(await page.locator('html').getAttribute('data-hosting'),'pages');
@@ -130,6 +131,11 @@ try{
   await page.locator('#board [data-square="d7"]').click();
   await page.locator('#board [data-square="d5"]').click();
   await page.locator('#reviewExplorePill').waitFor({state:'visible'});
+  // Live analysis (on by default): the trial position gets an eval, depth and top lines that deepen.
+  const workersBefore=await page.evaluate(()=>window.__jcWorkers);
+  await page.locator('#reviewLive .review-live-line').first().waitFor({timeout:25000});
+  await page.waitForFunction(()=>/глубина (\d+)/.test(document.getElementById('reviewEvalDepth').textContent)&&Number(document.getElementById('reviewEvalDepth').textContent.match(/\d+/)[0])>=8,{},{timeout:25000});
+  assert.notEqual(await page.locator('#reviewEvalText').textContent(),'—','Live analysis fills the eval bar in a trial line');
   const pillBox=await page.locator('#reviewExplorePill').boundingBox();
   const pillOverlaps=pillBox&&!(pillBox.x+pillBox.width<=reviewBox.x+1||pillBox.x>=reviewBox.x+reviewBox.width-1||pillBox.y+pillBox.height<=reviewBox.y+1||pillBox.y>=reviewBox.y+reviewBox.height-1);
   assert.equal(pillOverlaps,false,'Return-to-game pill must not overlap board squares');
@@ -147,6 +153,7 @@ try{
   await page.waitForFunction(()=>document.querySelectorAll('#board .square.hint-piece').length===1,{},{timeout:25000});
   await page.locator('#reviewHint').click();
   await page.waitForFunction(()=>document.querySelectorAll('#board .board-arrows-layer polygon').length>=1);
+  assert.ok(await page.evaluate(()=>window.__jcWorkers)<=workersBefore+1,'Live analysis and hints share one Stockfish worker');
   // Run fast Game Review analysis on Scholar's Mate (depth 10) on desktop viewport
   if(viewport.width>=1200){
    await page.locator('#depth').selectOption('10');
