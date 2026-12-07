@@ -151,6 +151,8 @@ try{
   assert.ok(await page.evaluate(()=>window.__jcWorkers)<=workersBefore+1,'Live analysis and hints share one Stockfish worker');
   // Run fast Game Review analysis on Scholar's Mate (depth 10) on desktop viewport
   if(viewport.width>=1200){
+   // Переключатель появляется после проверки файлов движка по сети: на живом сайте это не мгновенно.
+   await page.locator('#engineModeLabel').waitFor({state:'visible',timeout:20000}).catch(()=>{});
    assert.ok(await page.locator('#engineModeLabel').isVisible(),'Переключатель «Сильный движок» виден на ПК');
    assert.equal(await page.locator('#engineMode option').count(),2);
    await page.locator('#depth').selectOption('10');
