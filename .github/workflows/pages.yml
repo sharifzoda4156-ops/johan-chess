@@ -85,4 +85,10 @@ jobs:
             if curl -fsS --max-time 15 "$WEB_URL" | grep -q 'data-hosting="pages"'; then break; fi
             sleep 4
           done
+          # Полная сеть сильного движка (~113 МБ) должна реально отдаваться с Pages
+          for f in stockfish-18-single.wasm stockfish-18.wasm stockfish-18-single.js stockfish-18.js; do
+            size=$(curl -fsSL --max-time 300 -o /dev/null -w '%{size_download}' "${WEB_URL}engine-strong/$f")
+            echo "engine-strong/$f: $size bytes"
+            test "$size" -gt 20000
+          done
           node scripts/web-smoke.mjs
