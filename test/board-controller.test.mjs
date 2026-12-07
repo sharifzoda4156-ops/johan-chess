@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Chess} from '../public/chess.js';
+import {Chess} from 'chess.js';
 import {createMoveInput,bindPromotionButtons} from '../public/board-controller.js';
 
 function setup(fen,extra={}){

@@ -126,7 +126,7 @@ function scheduleLiveRender(){engineSettings?.refreshNote();
  liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
 }
 function liveTokens(fen,pv){
- return pvToSan(fen,pv,8).map((m,i)=>({uci:m.uci,text:(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'… ':'')+m.san}));
+ return pvToSan(Chess,fen,pv,8).map((m,i)=>({uci:m.uci,text:(m.color==='w'?m.moveNo+'. ':i===0?m.moveNo+'… ':'')+m.san}));
 }
 function playLiveLine(fen,ucis){
  for(const [i,u] of ucis.entries()){
@@ -287,7 +287,7 @@ $('analyze').onclick=async()=>{
    const multi=await engineRun(e=>{if(id===runId)status('Stockfish анализирует позицию (глубина '+depth+')…');return e.searchMulti(targetFen,[],depth,3);},ENGINE_PRIORITY.analysis,ac.signal,t=>{if(id===runId)status(t);});
    if(id!==runId)return;
    const lines=(multi.lines||[]).slice(0,3).map(l=>{
-    const items=pvToSan(targetFen,l.pv?.length?l.pv:[l.move],8);
+    const items=pvToSan(Chess,targetFen,l.pv?.length?l.pv:[l.move],8);
     return {move:l.move,score:l.score,depth:l.depth||depth,san:items[0]?.san||l.move,line:formatSanLine(items),items};
    }).filter(l=>l.move);
    positionEval={fen:targetFen,depth,side:targetChess.turn(),best:multi.best||lines[0]?.move||null,score:multi.score||lines[0]?.score||null,lines};
@@ -327,7 +327,7 @@ $('analyze').onclick=async()=>{
     const isBook=k<bookPlies;
     const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:playedPv,Chess});
     const metrics=classifyMove({best:multi.score,actual:playedScore,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
-    const bestLine=pvToSan(m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
+    const bestLine=pvToSan(Chess,m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
     const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
     results.push({index:k,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore,...metrics});
     progress.value=i;renderReport();renderCoach();renderBoard();

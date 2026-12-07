@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Chess} from 'chess.js';
 import {createOpeningBook} from '../public/opening-book.js';
 import {pvToSan,formatSanLine} from '../public/pv-san.js';
 
@@ -16,9 +17,9 @@ test('opening book names the longest matching opening and loads once',async()=>{
  assert.equal(book.match([{san:'d4'}]),null);
 });
 test('pvToSan converts UCI to SAN and stops at illegal moves',()=>{
- const items=pvToSan(START,['e2e4','e7e5','g1f3','zzzz','b8c6']);
+ const items=pvToSan(Chess,START,['e2e4','e7e5','g1f3','zzzz','b8c6']);
  assert.deepEqual(items.map(i=>i.san),['e4','e5','Nf3']);
  assert.equal(formatSanLine(items),'1. e4 e5 2. Nf3');
- assert.equal(formatSanLine(pvToSan('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',['e7e5'])),'1... e5');
- assert.deepEqual(pvToSan(START,['e2e5']),[]);
+ assert.equal(formatSanLine(pvToSan(Chess,'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',['e7e5'])),'1... e5');
+ assert.deepEqual(pvToSan(Chess,START,['e2e5']),[]);
 });

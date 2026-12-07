@@ -1,7 +1,7 @@
 // Turns an engine principal variation (UCI moves) into readable SAN with move numbers.
-import {Chess} from './chess.js';
 
-export function pvToSan(fen,pvUci,limit=8){
+// `Chess` is the chess.js class (injected so this module also runs under plain Node tests).
+export function pvToSan(Chess,fen,pvUci,limit=8){
  const c=new Chess(fen),out=[];
  for(const u of (pvUci||[]).slice(0,limit)){
   if(typeof u!=='string'||!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;
