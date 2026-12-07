@@ -44,3 +44,16 @@ test('black mate eval is negated',()=>{
   const out=buildPgn({headers:{},moves:[moves[1]],results:[{color:'b',loss:0,playedScore:sc('mate',2)}],depth:5});
   assert.match(out,/\[%eval #-2\]/);
 });
+
+test('side lines are exported as PGN variations and re-import cleanly',()=>{
+  const c=new Chess();const h=[];
+  for(const san of ['e4','e5','Nf3','Nc6']){const before=c.fen();const m=c.move(san);h.push({san:m.san,color:m.color,before});}
+  const variations=[
+    {ply:1,fen:h[1].before,sans:['c5','Nf3']},
+    {ply:2,fen:h[2].before,sans:['Bc4','Nf6']}
+  ];
+  const pgn=buildPgn({moves:h,variations});
+  assert.match(pgn,/1\. e4 e5 \(1\.\.\. c5 2\. Nf3\) 2\. Nf3 \(2\. Bc4 Nf6\) 2\.\.\. Nc6/);
+  const back=new Chess();back.loadPgn(pgn);
+  assert.equal(back.history().join(' '),'e4 e5 Nf3 Nc6');
+});
