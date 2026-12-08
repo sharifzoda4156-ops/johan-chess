@@ -3,7 +3,8 @@ import {confirmDialog} from './dialog.js';
 import {serviceWorkerUrl} from './offline.js';
 
 const CACHE_NAME='jc-stockfish-v19',COI_TRY='jc-coi-tried';
-const read=()=>{try{return normalizeMode(localStorage.getItem(ENGINE_MODE_KEY));}catch{return 'lite';}};
+// null — выбор ещё не делали: на компьютере предложим полный движок, на телефоне остаётся лёгкий.
+const read=()=>{try{const v=localStorage.getItem(ENGINE_MODE_KEY);return v===null?null:normalizeMode(v);}catch{return 'lite';}};
 const write=m=>{try{localStorage.setItem(ENGINE_MODE_KEY,m);}catch{}};
 const canIsolate=()=>!!globalThis.isSecureContext&&'serviceWorker' in navigator&&typeof HTMLIFrameElement==='function'&&'credentialless' in HTMLIFrameElement.prototype;
 
@@ -31,7 +32,7 @@ async function enableIsolation(){
 // $ — getElementById; litePath — путь к лёгкому движку; apply({path,options,strong,mode}) переключает общий движок.
 export function initEngineSettings({$,litePath,apply,onDepthList}){
  const sel=$('engineMode'),label=$('engineModeLabel'),note=$('engineModeNote'),depth=$('depth');
- let mode='lite',plan=null;
+ let mode='lite',plan=null,offered=false;
  const fillDepth=()=>{
   const prev=depth.value;depth.textContent='';
   const list=depthOptions(mode);
@@ -62,11 +63,24 @@ export function initEngineSettings({$,litePath,apply,onDepthList}){
   plan=strongPlan(environment());
   if(!plan.eligible||!await strongAvailable(plan)){write('lite');return;}
   label.hidden=false;
-  if(read()==='strong'){
+  const saved=read();
+  if(saved==='strong'){
    if(plan.wantsIsolation&&await enableIsolation())return;
    const notice=plan.wantsIsolation?'браузер не включил изоляцию страницы':'';
    activate('strong',notice);
   }
  })();
- return {mode:()=>mode,progress:text=>{if(mode==='strong'){note.textContent=text;note.hidden=false;}},refreshNote:()=>{if(note.textContent!==baseNote){note.textContent=baseNote;note.hidden=!baseNote;}}};
+ // Первый разбор на компьютере: разово предлагаем полную сеть Stockfish 19 (без окна при запуске приложения).
+ const offerStrong=async()=>{
+  if(offered||read()!==null||!plan?.eligible||mode==='strong')return;
+  offered=true;
+  if(plan.blockedDownload&&!await strongCached(plan))return;
+  if(!await strongAvailable(plan))return;
+  const turnOn=async()=>{write('strong');if(plan.wantsIsolation&&await enableIsolation())return;activate('strong');};
+  if(await strongCached(plan)){await turnOn();return;}
+  const ok=await confirmDialog({title:'Полный движок для разбора',message:'Для точного разбора партий на компьютере нужна полная сеть Stockfish 19 (~'+STRONG_SIZE_MB+' МБ). Загрузится один раз и сохранится в браузере. Включить?',confirmText:'Включить',cancelText:'Оставить лёгкий'});
+  if(!ok){write('lite');return;}
+  await turnOn();
+ };
+ return {offerStrong,mode:()=>mode,progress:text=>{if(mode==='strong'){note.textContent=text;note.hidden=false;}},refreshNote:()=>{if(note.textContent!==baseNote){note.textContent=baseNote;note.hidden=!baseNote;}}};
 }

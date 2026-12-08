@@ -14,6 +14,7 @@ const pgn='[White "Test"]\n[Black "Opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5
 try{
  for(const viewport of [{width:390,height:844},{width:1280,height:800},{width:844,height:390}]){
   const page=await browser.newPage({viewport});
+  await page.addInitScript(()=>{try{localStorage.setItem('jc-engine-mode-v1','lite');}catch{}}); // без окна «Полный движок» в смоук-тесте
   const errors=[],failed=[],diag=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')diag.push('console: '+m.text());});
