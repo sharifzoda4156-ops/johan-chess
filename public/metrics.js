@@ -17,7 +17,22 @@ export const isKeyClass=kind=>['brilliant','great','mistake','miss','blunder'].i
 const PIECE_VALUES={p:1,n:3,b:3,r:5,q:9,k:0};
 
 export function scoreValue(s){return s.kind==='mate'?(s.value===0?-100000:Math.sign(s.value)*(100000-Math.min(Math.abs(s.value),999))):s.value;}
-export function winChance(s){if(s.kind==='mate')return scoreValue(s)>0?100:0;return 100/(1+Math.exp(-0.00368208*s.value));}
+const LICHESS_K=0.00368208;
+export function winChance(s){if(s.kind==='mate')return scoreValue(s)>0?100:0;return 100/(1+Math.exp(-LICHESS_K*s.value));}
+
+// Рейтинг, который считаем по умолчанию, когда он неизвестен (PGN без Elo, позиция без игроков).
+export const DEFAULT_RATING=1800;
+export function normalizeRating(r){const n=Number(r);return Number.isFinite(n)&&n>=100&&n<=3500?n:null;}
+// Ожидаемые очки (в процентах, 0–100) с учётом рейтинга игрока: слабее игрок — тот же перевес
+// реализует хуже, поэтому кривая положе. Для 2400+ совпадает с формулой Lichess.
+export function expectedPoints(s,rating=null){
+ if(s.kind==='mate')return scoreValue(s)>0?100:0;
+ const r=normalizeRating(rating)??DEFAULT_RATING;
+ const k=LICHESS_K*(0.6+0.4*Math.min(1,Math.max(0,(r-400)/2000)));
+ return 100/(1+Math.exp(-k*s.value));
+}
+// Пороги Chess.com в ожидаемых очках (0..1): потеря ≤ порога → класс.
+const LOSS_LIMITS=Object.freeze({excellent:2,good:5,inaccuracy:10,mistake:20});
 
 function materialBalance(chess,color){
  let mine=0,theirs=0;
@@ -88,42 +103,49 @@ export function isSacrificeMove({beforeFen,move,pv=[],Chess}){
  }catch{return false;}
 }
 
-export function classifyMove({best,actual,second=null,isBest=false,isBook=false,isSacrifice=false}){
+export function classifyMove({best,actual,second=null,isBest=false,isBook=false,isSacrifice=false,rating=null,opponentLoss=null}){
+ // Точность — по формуле Lichess (стандартная кривая), классы — по ожидаемым очкам с учётом рейтинга.
  const bestWin=winChance(best);
  const actualWin=isBest?bestWin:winChance(actual);
- const loss=isBest?0:Math.max(0,bestWin-actualWin);
- const accuracy=isBook?100:Math.min(100,Math.max(0,103.1668*Math.exp(-0.04354*loss)-3.1668));
- const secondWin=second?winChance(second):null;
- const gap=secondWin===null?0:Math.max(0,bestWin-secondWin);
+ const accLoss=isBest?0:Math.max(0,bestWin-actualWin);
+ const accuracy=isBook?100:Math.min(100,Math.max(0,103.1668*Math.exp(-0.04354*accLoss)-3.1668));
+ const bestEp=expectedPoints(best,rating);
+ const actualEp=isBest?bestEp:expectedPoints(actual,rating);
+ const loss=isBest?0:Math.max(0,bestEp-actualEp);
+ const secondEp=second?expectedPoints(second,rating):null;
+ const gap=secondEp===null?0:Math.max(0,bestEp-secondEp);
+ // Для слабых игроков (≤1600) критерии «Блестящего» и «Великого» мягче.
+ const r=normalizeRating(rating)??DEFAULT_RATING,soft=Math.min(1,Math.max(0,(1600-r)/1200));
+ const swing=secondEp!==null&&((secondEp<35&&bestEp>=45)||(secondEp<55&&bestEp>=75)); // проигрыш→равенство или равенство→выигрыш
 
  let kind='good';
  if(isBook&&loss<8){
   kind='book';
- }else if(isSacrifice&&(isBest||loss<=1.5)&&actualWin>=42&&(secondWin===null||secondWin<88)&&(gap>=3||actualWin>=52)){
+ }else if(isSacrifice&&(isBest||loss<=1.5+soft)&&actualEp>=42-6*soft&&(secondEp===null||secondEp<88)&&(gap>=3-soft||actualEp>=52-6*soft)){
   kind='brilliant';
- }else if((isBest||loss<=1.0)&&secondWin!==null&&gap>=12&&actualWin>=40&&secondWin<82){
+ }else if((isBest||loss<=1.0)&&secondEp!==null&&actualEp>=40&&secondEp<82&&(gap>=12-4*soft||(swing&&gap>=8-2*soft))){
   kind='great';
- }else if(isBest||loss<0.4){
+ }else if(isBest||loss<0.1){
   kind='best';
- }else if(loss<2){
+ }else if(loss<=LOSS_LIMITS.excellent){
   kind='excellent';
- }else if(loss<5){
+ }else if(loss<=LOSS_LIMITS.good){
   kind='good';
- }else if(loss<10){
+ }else if(loss<=LOSS_LIMITS.inaccuracy){
   kind='inaccuracy';
- }else if(loss>=12&&bestWin>=68&&actualWin>=35&&actualWin<=62){
-  kind='miss';
- }else if(loss<20){
+ }else if(loss<=LOSS_LIMITS.mistake){
   kind='mistake';
  }else{
   kind='blunder';
  }
+ // «Пропуск»: соперник только что ошибся (потеря ≥ 10 п.), а мы не воспользовались — ход хуже «Хорошего», но не зевок.
+ if(!isBook&&!isBest&&kind!=='blunder'&&Number.isFinite(opponentLoss)&&opponentLoss>=LOSS_LIMITS.inaccuracy&&loss>LOSS_LIMITS.good&&bestEp>=60)kind='miss';
  // Forced mates: walking into mate is always a blunder; dropping a forced win down to a level game is at least a miss.
  const bestMateFor=best.kind==='mate'&&scoreValue(best)>0,bestMateAgainst=best.kind==='mate'&&scoreValue(best)<0;
  const actualMateFor=!isBest&&actual.kind==='mate'&&scoreValue(actual)>0,actualMateAgainst=!isBest&&actual.kind==='mate'&&scoreValue(actual)<0;
  if(!isBook&&!isBest){
   if(actualMateAgainst&&!bestMateAgainst)kind='blunder';
-  else if(bestMateFor&&!actualMateFor&&scoreValue(actual)<300&&['best','excellent','good','inaccuracy','mistake'].includes(kind))kind=loss>=20?'blunder':'miss';
+  else if(bestMateFor&&!actualMateFor&&scoreValue(actual)<300&&['best','excellent','good','inaccuracy','mistake'].includes(kind))kind=loss>20?'blunder':'miss';
  }
  const meta=MOVE_CLASS_MAP[kind];
  return {kind:meta.kind,symbol:meta.symbol,label:meta.label,loss:isBook&&loss<8?0:loss,accuracy};

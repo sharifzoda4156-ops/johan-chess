@@ -16,7 +16,8 @@ test('classifyMove distinguishes book, brilliant, great, best, miss and blunder'
  assert.equal(classifyMove({best:cp(260),actual:cp(260),second:cp(20),isBest:true,isSacrifice:true}).symbol,'!!');
  assert.equal(classifyMove({best:cp(240),actual:cp(240),second:cp(-20),isBest:true,isSacrifice:false}).kind,'great');
  assert.equal(classifyMove({best:cp(40),actual:cp(40),second:cp(35),isBest:true}).kind,'best');
- assert.equal(classifyMove({best:cp(300),actual:cp(15),isBest:false}).kind,'miss');
+ assert.equal(classifyMove({best:cp(300),actual:cp(120),isBest:false,opponentLoss:20}).kind,'miss');
+ assert.equal(classifyMove({best:cp(300),actual:cp(120),isBest:false}).kind,'mistake');
  assert.equal(classifyMove({best:cp(80),actual:cp(-450),isBest:false}).kind,'blunder');
 });
 test('isSacrificeMove detects genuine piece sacrifices and rejects normal captures',()=>{
@@ -59,4 +60,11 @@ test('gameAccuracy: perfect play is ~100, errors lower it, harmonic part punishe
  assert.ok(perfect>99.5&&perfect<=100.01);
  assert.ok(flawed<perfect-3);
  assert.equal(gameAccuracy([],'w'),null);
+});
+import {expectedPoints,normalizeRating,DEFAULT_RATING} from '../public/metrics.js';
+test('expectedPoints: слабый рейтинг даёт более пологую кривую, мат и неизвестный рейтинг обрабатываются',()=>{
+ assert.ok(expectedPoints(cp(200),600)<expectedPoints(cp(200),2600));
+ assert.equal(expectedPoints(cp(200),null),expectedPoints(cp(200),DEFAULT_RATING));
+ assert.equal(expectedPoints(mate(2),1200),100);assert.equal(expectedPoints(mate(-2),1200),0);
+ assert.equal(normalizeRating('abc'),null);assert.equal(normalizeRating('1500'),1500);
 });

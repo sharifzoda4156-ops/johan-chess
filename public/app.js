@@ -27,7 +27,7 @@ import {Engine,EngineHub,ENGINE_PRIORITY,setEngineOnlineLock,formatEngineProgres
 import {enginePath} from './engine-path.js';
 import {LITE_LIVE_DEPTH,STRONG_LIVE_DEPTH} from './engine-modes.js';
 import {initEngineSettings} from './engine-settings.js';
-import {MOVE_CLASSES,classifyMove,negateScore,gameAccuracy,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,whitePov} from './metrics.js';
+import {MOVE_CLASSES,classifyMove,normalizeRating,negateScore,gameAccuracy,isSacrificeMove,estimateGameRating,isKeyClass,winChance,displayScore,whitePov} from './metrics.js';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;$('reviewBoardStatus').textContent=t;};
 const STANDARD_FEN=new Chess().fen();
 let training=null,onlineUI=null,friendUI=null,gameShare=null,lastLoadedInput='',importing=false,analysisDepth=null,game=null, moves=[], positions=[], results=[], positionEval=null, cursor=0, flipped=false, analysisAbort=null, busy=false, runId=0, imported=[], startFen='', pgn='', historical=null,onlineLocked=false,onlineReviewName='',sideFilter='both';
@@ -66,6 +66,8 @@ globalThis.JohanHandleBack=()=>{
 };
 $('reviewOpenBoard').onclick=()=>openReviewBoard(true);$('reviewCloseBoard').onclick=()=>openReviewBoard(false);$('reviewAnalyze').onclick=()=>{if(busy)$('stop').click();else $('analyze').click();};
 // PGN uses "?" for unknown players (and chess.js fills it for FEN-only input); show a readable side name instead.
+// Рейтинг игрока из заголовков PGN (WhiteElo/BlackElo); null — неизвестен, тогда движок классификации берёт рейтинг по умолчанию.
+const playerRating=c=>normalizeRating(game?.getHeaders()[c==='w'?'WhiteElo':'BlackElo']);
 const player=c=>{const name=String(game?.getHeaders()[c==='w'?'White':'Black']||'').trim();return name&&!/^\?+$/.test(name)?name:(c==='w'?'Белые':'Чёрные');};
 const matchedSide=()=>{const nick=(onlineReviewName||$('user').value.trim()).toLowerCase();if(!nick)return null;if(player('w').toLowerCase()===nick)return 'w';if(player('b').toLowerCase()===nick)return 'b';return null;};
 const own=()=>matchedSide()||'w';
@@ -108,7 +110,7 @@ function trialVerdict(){
  const fr=explore.frames,played=fr.at(-1).last,before=liveCache.get(fr.at(-2).fen),after=liveCache.get(fr.at(-1).fen);
  if(!played||!before?.lines?.length||!after?.lines?.length||before.depth<8||after.depth<8)return null;
  const best=before.lines[0],isBest=best.move===played.from+played.to+(played.promotion||'');
- const m=classifyMove({best:best.score,actual:negateScore(after.lines[0].score),second:before.lines[1]?.score||null,isBest,isBook:false,isSacrifice:false});
+ const m=classifyMove({best:best.score,actual:negateScore(after.lines[0].score),second:before.lines[1]?.score||null,isBest,isBook:false,isSacrifice:false,rating:playerRating(fr.at(-1).last?.color||'w'),opponentLoss:fr.length===2?results[explore.baseCursor-1]?.loss??null:null});
  const cls=MOVE_CLASSES.find(c=>c.kind===m.kind);
  return cls?{kind:cls.kind,symbol:cls.symbol,label:cls.label,bestSan:isBest?'':pvToSan(Chess,fr.at(-2).fen,best.pv?.length?best.pv:[best.move],1)[0]?.san||''}:null;
 }
@@ -272,6 +274,7 @@ $('pgn').addEventListener('change',syncAnalyzeButton);
 function setBusy(v){busy=v;if(!v)engineSettings?.refreshNote();for(const id of ['fetch','load','games','user','depth','engineMode'])$(id).disabled=v;$('analyze').hidden=v;$('stop').hidden=!v;syncAnalyzeButton();$('reviewAnalyze').setAttribute('aria-label',v?'Остановить анализ':'Анализ партии');$('reviewAnalyze').classList.toggle('running',v);syncLive();}
 $('analyze').onclick=async()=>{
  if(busy||onlineLocked||training?.active()||importing)return;
+ await engineSettings?.offerStrong();
  const rawInput=normalizePgn($('pgn')?.value||'');
  if((!game||(rawInput&&rawInput!==lastLoadedInput))&&rawInput&&gameShare){
   const ok=await gameShare.loadInput();
@@ -336,7 +339,7 @@ $('analyze').onclick=async()=>{
     else{const mated=new Chess(m.after).isCheckmate();playedScore=mated?{kind:'mate',value:1}:{kind:'cp',value:0};playedPv=[actualMove];}
     const isBook=k<bookPlies;
     const sacrifice=!isBook&&isSacrificeMove({beforeFen:m.before,move:m,pv:playedPv,Chess});
-    const metrics=classifyMove({best:multi.score,actual:playedScore,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice});
+    const metrics=classifyMove({best:multi.score,actual:playedScore,second:secondLine?.score||null,isBest,isBook,isSacrifice:sacrifice,rating:playerRating(m.color),opponentLoss:results[k-1]?.loss??null});
     const bestLine=pvToSan(Chess,m.before,multi.pv?.[0]===multi.best?multi.pv:[multi.best],6);
     const bestSan=bestLine[0]?.san||multi.best,pv=bestLine.map(x=>x.san);
     results.push({index:k,color:m.color,san:m.san,move:actualMove,best:multi.best,bestSan,pv,bestScore:multi.score,playedScore,...metrics});
@@ -698,7 +701,7 @@ function renderReport(){
   const avg=rs.length?gameAccuracy(results,c):null;
   const outcome=resTag==='1-0'?(c==='w'?1:-1):resTag==='0-1'?(c==='b'?1:-1):0;
   const elo=avg!==null?estimateGameRating(avg,outcome):null;
-  box.append(elem('span',player(c)),elem('strong',avg!==null?avg.toFixed(1)+'%':'—'),elem('span','Точность · '+rs.length+' ходов'));
+  box.append(elem('span',player(c)),elem('strong',avg!==null?avg.toFixed(1)+'%':'—'),elem('span','Точность (формула Lichess) · '+rs.length+' ходов'));
   if(elo!==null)box.append(elem('span','Оценка игры ~'+elo,'gr-elo'));
   scores.append(box);
  }
@@ -751,7 +754,7 @@ function renderReport(){
 }
 const evalChart=createEvalChart({canvas:$('chart'),tip:$('chartTip'),state:()=>({results,moves,cursor,active:!!game}),label,onSeek:i=>{go(i);openReviewBoard(true);}});
 const chart=()=>evalChart.draw();
-$('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.4.1',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
+$('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.4.2',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||hasOpenDialog())return;
  const tag=e.target?.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||e.target?.isContentEditable)return;
