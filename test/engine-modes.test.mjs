@@ -11,9 +11,9 @@ test('на телефоне и в Android сильный движок недос
 });
 test('ПК с изоляцией страницы получает многопоточный движок, без неё — один поток',()=>{
  const multi=strongPlan(pc);
- assert.deepEqual([multi.kind,multi.file,multi.threads,multi.hash],['multi','stockfish-18.js',7,512]);
+ assert.deepEqual([multi.kind,multi.file,multi.threads,multi.hash],['multi','stockfish-19.js',7,512]);
  const single=strongPlan({...pc,isolated:false,canIsolate:false});
- assert.deepEqual([single.kind,single.file,single.threads,single.wantsIsolation],['single','stockfish-18-single.js',1,false]);
+ assert.deepEqual([single.kind,single.file,single.threads,single.wantsIsolation],['single','stockfish-19-single.js',1,false]);
  assert.equal(strongPlan({...pc,isolated:false,canIsolate:true}).wantsIsolation,true);
  assert.equal(strongPlan({cores:2,isolated:true}).kind,'single');
  assert.equal(strongPlan({cores:64,isolated:true,memoryGb:4}).threads,8);
@@ -27,7 +27,7 @@ test('конфигурация: по умолчанию лёгкий движо�
  const lite=engineConfig('lite',strongPlan(pc),'./engine/l.js');
  assert.deepEqual([lite.path,lite.strong,lite.options.threads,lite.options.hash],['./engine/l.js',false,1,32]);
  const strong=engineConfig('strong',strongPlan(pc),'./engine/l.js');
- assert.deepEqual([strong.path,strong.strong],[STRONG_DIR+'stockfish-18.js',true]);
+ assert.deepEqual([strong.path,strong.strong],[STRONG_DIR+'stockfish-19.js',true]);
  assert.equal(engineConfig('strong',strongPlan({...pc,coarse:true}),'./engine/l.js').strong,false);
  assert.equal(normalizeMode('что-то'),'lite');
  assert.match(strongLabel(strongPlan(pc)),/7 потока.*512/);

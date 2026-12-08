@@ -6,7 +6,7 @@ import {Chess} from './chess.js';
 import {createMoveInput,bindPromotionButtons} from './board-controller.js';
 import {Engine,formatEngineProgress} from './engine.js';
 import {enginePath} from './engine-path.js';
-import {ELO_MIN,ELO_MAX,botStrength,normalizeElo,eloTitle,legacyLevelToElo,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveElo,parseUci} from './training-core.js';
+import {ELO_MIN,ELO_MAX,botLabel,isMaxElo,botStrength,normalizeElo,eloTitle,legacyLevelToElo,CONTROLS,opposite,resultFor,clockText,liveClockText,makeClock,remaining,nextClock,terminal,flagResult,adaptiveElo,parseUci} from './training-core.js';
 import {parseFenInput} from './share-core.js';
 const $=id=>document.getElementById(id);
 const STORAGE='jc-training-history-v1';
@@ -32,7 +32,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  function syncElo(){
   const adaptive=$('playAdaptive').getAttribute('aria-pressed')==='true',user=getUser()||'Johan0456',elo=adaptive?adaptiveStart(user):normalizeElo($('playElo').value);
   if(adaptive)$('playElo').value=elo;
-  $('playEloValue').textContent='~'+elo;$('playEloTitle').textContent=eloTitle(elo);
+  $('playEloValue').textContent=isMaxElo(elo)?'Максимум':'~'+elo;$('playEloTitle').textContent=eloTitle(elo);
   $('playElo').style.setProperty('--fill',((elo-ELO_MIN)/(ELO_MAX-ELO_MIN)*100)+'%');
   $('playAdaptive').querySelector('small').textContent=adaptive?'стартуем с ~'+elo+', ±100 за результат':'подстраивается под твой уровень';
   for(const b of document.querySelectorAll('#playEloPresets button'))b.setAttribute('aria-pressed',String(!adaptive&&Number(b.dataset.elo)===elo));
@@ -79,7 +79,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  }
  function botReactToMove(s,m){
   if(!s||!m||s.sans.length-s.lastQuipPly<4)return;
-  const botName='Stockfish '+s.level;
+  const botName='Stockfish '+botLabel(s.level);
   if(m.flags?.includes('k')||m.flags?.includes('q')){
    s.lastQuipPly=s.sans.length;
    pushChat(s,botName,m.color===s.color?'Надёжная рокировка! Король в безопасности.':'Я спрятал короля — перехожу к активной игре.');
@@ -170,7 +170,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
    animateMoves,motionFactor:roundMotionFactor(CONTROLS[s.control]?.base,CONTROLS[s.control]?.increment,s.done)
   });
   const topColor=flip?'w':'b',bottomColor=opposite(topColor);
-  const nameFor=c=>c===s.color?s.user:'Stockfish '+s.level;
+  const nameFor=c=>c===s.color?s.user:'Stockfish '+botLabel(s.level);
   $('playTopName').textContent=nameFor(topColor);
   $('playBottomName').textContent=nameFor(bottomColor);
   renderMaterial($('playTopMat'),rows,topColor);
@@ -235,7 +235,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   }
   
   status(end.reason+' · '+end.result);
-  const botName='Stockfish '+s.level;
+  const botName='Stockfish '+botLabel(s.level);
   const finMsg=end.result==='1/2-1/2'?'Боевая ничья! Хорошая партия.':end.result===resultFor(s.color)?'Отличная победа! Можешь открыть разбор, чтобы увидеть яркие моменты.':'На этот раз я оказался сильнее. Загляни в разбор — там видны ключевые моменты.';
   pushChat(s,botName,finMsg);
   draw();
@@ -365,7 +365,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if(top?.clock)s.clock={...top.clock,turn:s.game.turn(),since:performance.now()};
   else if(s.clock)s.clock={...s.clock,turn:s.game.turn(),since:performance.now()};
   status(s.game.isCheck()?'Ход отменён · шах!':'Ход отменён · твой ход');
-  pushChat(s,'Stockfish '+s.level,'Ход отменён — попробуем другой план!');
+  pushChat(s,'Stockfish '+botLabel(s.level),'Ход отменён — попробуем другой план!');
   draw();
  }
  async function start(overrides={}){
@@ -383,7 +383,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   const s={id,game,user,color,flipped:false,level,adaptive,standard,control,replay:!!overrides.replay,startFen:game.fen(),clock:null,engine:null,starting:true,thinking:false,hinting:false,done:false,end:null,turnToken:0,last:null,sans:[],frames:[{fen:game.fen(),last:null,clock:null}],viewPly:null,hasUnreadMove:false,renderedPly:-1,chat:[],lastQuipPly:-4};
   game.setHeader('Event',overrides.replay?'Johan Chess · повтор позиции':'Johan Chess · тренировка');
   game.setHeader('Site','Johan Chess');game.setHeader('Date',new Date().toISOString().slice(0,10).replaceAll('-','.'));
-  game.setHeader('White',color==='w'?user:'Stockfish '+level);game.setHeader('Black',color==='b'?user:'Stockfish '+level);game.setHeader(color==='w'?'BlackElo':'WhiteElo',String(level));
+  game.setHeader('White',color==='w'?user:'Stockfish '+botLabel(level));game.setHeader('Black',color==='b'?user:'Stockfish '+botLabel(level));game.setHeader(color==='w'?'BlackElo':'WhiteElo',String(isMaxElo(level)?3500:level));
   game.setHeader('Result','*');game.setHeader('TimeControl',control==='free'?'-':String(CONTROLS[control].base/1000)+'+'+String(CONTROLS[control].increment/1000));
   session=s;finished=null;input.reset();hint=null;
   setOptionsOpen(false);setChatOpen(false);
@@ -395,7 +395,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
   if($('playReview'))$('playReview').hidden=true;
   $('playTopClock').textContent=$('playBottomClock').textContent=clockText(CONTROLS[control].base);
   $('playTopClock').classList.remove('low-time');$('playBottomClock').classList.remove('low-time');
-  pushChat(s,'Stockfish '+level,'Привет! Я играю на уровне ~'+level+' Эло. Удачи в партии!');
+  pushChat(s,'Stockfish '+botLabel(level),(isMaxElo(level)?'Привет! Я играю на полной силе Stockfish. Удачи в партии!':'Привет! Я играю на уровне ~'+level+' Эло. Удачи в партии!'));
   status('Запускаю Stockfish…');draw();
   try{
    s.engine=new Engine(enginePath,{onProgress:p=>{if(session===s&&s.starting)status(formatEngineProgress(p));}});
@@ -441,7 +441,7 @@ export function initTraining({canStart,lock,unlock,review,getUser,goHome,goOnlin
  for(const b of document.querySelectorAll('#playChatQuick button'))b.onclick=()=>{
   const s=session,msg=b.dataset.msg;if(!s||!msg)return;
   pushChat(s,s.user,msg,true);
-  pushChat(s,'Stockfish '+s.level,BOT_REPLIES[msg]||'Отличный настрой! Продолжаем игру.');
+  pushChat(s,'Stockfish '+botLabel(s.level),BOT_REPLIES[msg]||'Отличный настрой! Продолжаем игру.');
  };
  if($('playHint'))$('playHint').onclick=()=>requestHint();
  if($('playUndo'))$('playUndo').onclick=()=>undoMove();

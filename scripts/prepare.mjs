@@ -2,7 +2,7 @@ import {readdir, mkdir, copyFile} from 'node:fs/promises';
 const root = new URL('../',import.meta.url);
 const bin = new URL('node_modules/stockfish/bin/',root);
 const files = await readdir(bin);
-const js = files.find(f=>/^stockfish-18-lite-single(?:-[\w]+)?\.js$/.test(f));
+const js = files.find(f=>/^stockfish-19-lite-single(?:-[\w]+)?\.js$/.test(f));
 if(!js) throw new Error('Stockfish lite-single not found: '+files.join(', '));
 const base=js.slice(0,-3);
 const related=files.filter(f=>f===js||f.startsWith(base+'.')||f.startsWith(base+'-'));

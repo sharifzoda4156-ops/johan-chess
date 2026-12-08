@@ -16,12 +16,12 @@ test('stampHtml adds data-hosting and ?v=hash to local CSS, JS, and SVG assets',
 });
 
 test('stampJsImports stamps root module imports while preserving ./engine/* worker paths',()=>{
- const src=`import {Engine} from './engine.js';\nimport {enginePath} from './engine-path.js';\nconst p='./engine/stockfish-18-lite-single.js';\n`;
+ const src=`import {Engine} from './engine.js';\nimport {enginePath} from './engine-path.js';\nconst p='./engine/stockfish-19-lite-single.js';\n`;
  const out=stampJsImports(src,'deadbeef');
  assert.ok(out.includes("from './engine.js?v=deadbeef'"));
  assert.ok(out.includes("from './engine-path.js?v=deadbeef'"));
- assert.ok(out.includes("'./engine/stockfish-18-lite-single.js'"));
- assert.ok(!out.includes('stockfish-18-lite-single.js?v='));
+ assert.ok(out.includes("'./engine/stockfish-19-lite-single.js'"));
+ assert.ok(!out.includes('stockfish-19-lite-single.js?v='));
 });
 
 test('buildPages produces cache-busted dist with intact engine-path.js',async()=>{
@@ -38,9 +38,9 @@ test('buildPages produces cache-busted dist with intact engine-path.js',async()=
   await writeFile(join(fakePub,'favicon.svg'),'<svg/>');
   await writeFile(join(fakePub,'chess.js'),'export class Chess{}');
   await writeFile(join(fakePub,'training.js'),'export function initTraining(){}');
-  await writeFile(join(fakePub,'engine-path.js'),"export const enginePath = './engine/stockfish-18-lite-single.js';\n");
+  await writeFile(join(fakePub,'engine-path.js'),"export const enginePath = './engine/stockfish-19-lite-single.js';\n");
   await writeFile(join(fakePub,'app.js'),"import {initTraining} from './training.js';\nimport {enginePath} from './engine-path.js';\nconsole.log(initTraining,enginePath);\n");
-  await writeFile(join(fakePub,'engine','stockfish-18-lite-single.js'),'// worker');
+  await writeFile(join(fakePub,'engine','stockfish-19-lite-single.js'),'// worker');
   await writeFile(join(fakePub,'sw.js'),"const VERSION='dev',PRECACHE=[];\n");
   await mkdir(join(fakePub,'openings'),{recursive:true});
   await writeFile(join(fakePub,'openings','a.tsv'),'eco\tname\tpgn\n');
@@ -56,7 +56,7 @@ test('buildPages produces cache-busted dist with intact engine-path.js',async()=
   assert.ok(appJs.includes(`from './training.js?v=${version}'`));
   assert.ok(appJs.includes(`from './engine-path.js?v=${version}'`));
   const enginePathJs=await readFile(join(fakeOut,'engine-path.js'),'utf8');
-  assert.ok(enginePathJs.includes('./engine/stockfish-18-lite-single.js'));
+  assert.ok(enginePathJs.includes('./engine/stockfish-19-lite-single.js'));
   assert.ok(!enginePathJs.includes('?v='));
   const sw=await readFile(join(fakeOut,'sw.js'),'utf8');
   assert.ok(sw.includes(`VERSION="${version}"`));

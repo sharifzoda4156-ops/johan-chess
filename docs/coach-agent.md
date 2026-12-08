@@ -4,7 +4,7 @@
 
 ## Как это устроено
 1. Клиент ([public/coach-client.js](../public/coach-client.js)) запускает workflow `Coach runner` через GitHub API (`workflow_dispatch`) с токеном пользователя. Входные данные: `request_id` и `payload_b64` (вопрос, последние сообщения, завершённая партия, профиль, опциональная агрегированная статистика и флаг сжатия памяти).
-2. Раннер ([.github/workflows/coach-runner.yml](../.github/workflows/coach-runner.yml), [scripts/coach-runner.mjs](../scripts/coach-runner.mjs)) работает на `ubuntu-24.04-arm`, восстанавливает из `actions/cache` сборку `llama.cpp`, GGUF-модель и (для завершённых партий) опциональный движок Maia-3, считает оценки позиций Stockfish 18 Lite, формирует детерминированные факты позиции (`public/position-features.js`) и запускает ограниченный цикл инструментов модели (до 6 вызовов).
+2. Раннер ([.github/workflows/coach-runner.yml](../.github/workflows/coach-runner.yml), [scripts/coach-runner.mjs](../scripts/coach-runner.mjs)) работает на `ubuntu-24.04-arm`, восстанавливает из `actions/cache` сборку `llama.cpp`, GGUF-модель и (для завершённых партий) опциональный движок Maia-3, считает оценки позиций Stockfish 19 Lite, формирует детерминированные факты позиции (`public/position-features.js`) и запускает ограниченный цикл инструментов модели (до 6 вызовов).
 3. Доступные инструменты раннера:
    - по завершённой партии: `game_report`, `stockfish_move`, `position_facts`, опционально `maia_predict` (см. [docs/coach-maia.md](coach-maia.md));
    - справочные и учебные: `opening_search` (Lichess TSV A–E), `puzzle_search` (стартовая база Lichess CC0), `training_stats` (агрегированная локальная статистика при разрешении) и `memory_update` (сжатие долговременной сводки без конкретных ходов).

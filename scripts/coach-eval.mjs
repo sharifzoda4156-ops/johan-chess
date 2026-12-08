@@ -25,7 +25,7 @@ const suite=JSON.parse(readFileSync(new URL('../test/coach-eval-suite.json',impo
 
 class EvalStockfish{
   constructor(){
-    const js=require.resolve('stockfish/bin/stockfish-18-lite-single.js');
+    const js=require.resolve('stockfish/bin/stockfish-19-lite-single.js');
     this.p=spawn(process.execPath,[js],{stdio:['pipe','pipe','inherit']});
     this.buf='';this.waiter=null;
     this.p.stdout.on('data',d=>{this.buf+=d;let i;while((i=this.buf.indexOf('\n'))>=0){const l=this.buf.slice(0,i).trim();this.buf=this.buf.slice(i+1);this.waiter?.(l);}});

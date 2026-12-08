@@ -1,12 +1,12 @@
 // Reliable Stockfish Web Worker loader:
-// 1. Caches .wasm in CacheStorage ('jc-stockfish-v18') for instant repeat startups on slow mobile networks.
+// 1. Caches .wasm in CacheStorage ('jc-stockfish-v19') for instant repeat startups on slow mobile networks.
 // 2. Streams download progress to the main thread so slow 4G links never hit premature timeouts.
 // 3. Compiles WASM via WebAssembly.instantiate(ArrayBuffer) instead of instantiateStreaming(synthetic ReadableStream),
 //    fixing silent Promise rejections in Opera Mobile and strict proxy browsers.
-// 4. Falls back to stockfish-18-asm.js (when provided on Web Pages) on devices without WASM SIMD.
+// 4. Falls back to stockfish-19-asm.js (when provided on Web Pages) on devices without WASM SIMD.
 (function(){
- const CACHE_NAME='jc-stockfish-v18';
- const DEFAULT_WASM_BYTES=/stockfish-18(?:-single)?\.js/.test(String(self.location.hash?decodeURIComponent(self.location.hash.split(',')[1]||''):''))?113007340:7295411;
+ const CACHE_NAME='jc-stockfish-v19';
+ const DEFAULT_WASM_BYTES=/stockfish-19(?:-single)?\.js/.test(String(self.location.hash?decodeURIComponent(self.location.hash.split(',')[1]||''):''))?99169054:1845971;
  const SIMD_TEST=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]);
 
  const parts=String(self.location.hash||'').replace(/^#/,'').split(',');

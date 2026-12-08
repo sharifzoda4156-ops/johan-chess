@@ -1,6 +1,6 @@
 import {parseInfo,parseMultiInfo} from './metrics.js';
 const running=new Set();let onlineBlocked=false;
-const WASM_CACHE_NAME='jc-stockfish-v18';
+const WASM_CACHE_NAME='jc-stockfish-v19';
 
 export function setEngineOnlineLock(value){onlineBlocked=!!value;if(onlineBlocked)for(const engine of [...running])engine.close();}
 
@@ -23,7 +23,7 @@ function resolveWorkerUrl(path){
   const jsUrl=new URL(path,location.href).href;
   const wasmUrl=jsUrl.replace(/\.js(?:[?#].*)?$/i,'.wasm');
   const isPages=typeof document==='object'&&document?.documentElement?.dataset?.hosting==='pages';
-  const asmUrl=isPages?new URL('./engine/stockfish-18-asm.js',location.href).href:'';
+  const asmUrl=isPages?new URL('./engine/stockfish-19-asm.js',location.href).href:'';
   const loaderUrl=new URL('./engine-worker.js',import.meta.url).href;
   return `${loaderUrl}#${encodeURIComponent(wasmUrl)},${encodeURIComponent(jsUrl)},${encodeURIComponent(asmUrl)}`;
  }catch{return path;}

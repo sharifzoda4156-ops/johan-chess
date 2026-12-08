@@ -2,7 +2,7 @@ import {ENGINE_MODE_KEY,STRONG_DIR,STRONG_SIZE_MB,normalizeMode,strongPlan,stron
 import {confirmDialog} from './dialog.js';
 import {serviceWorkerUrl} from './offline.js';
 
-const CACHE_NAME='jc-stockfish-v18',COI_TRY='jc-coi-tried';
+const CACHE_NAME='jc-stockfish-v19',COI_TRY='jc-coi-tried';
 const read=()=>{try{return normalizeMode(localStorage.getItem(ENGINE_MODE_KEY));}catch{return 'lite';}};
 const write=m=>{try{localStorage.setItem(ENGINE_MODE_KEY,m);}catch{}};
 const canIsolate=()=>!!globalThis.isSecureContext&&'serviceWorker' in navigator&&typeof HTMLIFrameElement==='function'&&'credentialless' in HTMLIFrameElement.prototype;
@@ -51,7 +51,7 @@ export function initEngineSettings({$,litePath,apply,onDepthList}){
   const want=normalizeMode(sel.value);
   if(want==='lite'||!plan?.eligible){activate('lite');return;}
   if(!await strongCached(plan)){
-   const ok=await confirmDialog({title:'Сильный движок',message:'Загрузится полная сеть Stockfish 18 (~'+STRONG_SIZE_MB+' МБ). Это разово, дальше она хранится в браузере и работает без интернета.'+(plan.blockedDownload?'\n\nСейчас включена экономия трафика или мобильная сеть — лучше загружать по Wi-Fi.':''),confirmText:'Загрузить',cancelText:'Не сейчас'});
+   const ok=await confirmDialog({title:'Сильный движок',message:'Загрузится полная сеть Stockfish 19 (~'+STRONG_SIZE_MB+' МБ). Это разово, дальше она хранится в браузере и работает без интернета.'+(plan.blockedDownload?'\n\nСейчас включена экономия трафика или мобильная сеть — лучше загружать по Wi-Fi.':''),confirmText:'Загрузить',cancelText:'Не сейчас'});
    if(!ok){sel.value=mode;return;}
   }
   write('strong');
