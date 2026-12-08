@@ -101,6 +101,17 @@ function reviewBoardVisible(){
  const screen=document.querySelector('[data-screen="review"]');
  return !!screen&&!screen.hidden&&!$('review').hidden&&(isDesktop()||document.body.classList.contains('review-board-focus'));
 }
+const liveCache=new Map();
+// Оценка пробного хода: сравниваем лучшую оценку позиции до хода (из кэша живого анализа) с оценкой после него.
+function trialVerdict(){
+ if(!explore||explore.frames.length<2)return null;
+ const fr=explore.frames,played=fr.at(-1).last,before=liveCache.get(fr.at(-2).fen),after=liveCache.get(fr.at(-1).fen);
+ if(!played||!before?.lines?.length||!after?.lines?.length||before.depth<8||after.depth<8)return null;
+ const best=before.lines[0],isBest=best.move===played.from+played.to+(played.promotion||'');
+ const m=classifyMove({best:best.score,actual:negateScore(after.lines[0].score),second:before.lines[1]?.score||null,isBest,isBook:false,isSacrifice:false});
+ const cls=MOVE_CLASSES.find(c=>c.kind===m.kind);
+ return cls?{kind:cls.kind,symbol:cls.symbol,label:cls.label,bestSan:isBest?'':pvToSan(Chess,fr.at(-2).fen,best.pv?.length?best.pv:[best.move],1)[0]?.san||''}:null;
+}
 function syncLive(){
  const c=game?currentDisplayChess():null;
  const want=liveOn&&!onlineLocked&&!busy&&!training?.active()&&reviewBoardVisible()&&!!c&&!c.isGameOver();
@@ -113,7 +124,7 @@ function syncLive(){
  if(live?.fen===fen&&!live.error&&(engineHub.live?.fen===fen||!live.running)){renderLivePanel();return;}
  const state=live={fen,side:c.turn(),depth:0,lines:[],running:true,error:false};
  engineHub.setLive({fen,multiPv:Math.min(LIVE_LINES,c.moves().length),depth:liveDepth,
-  onUpdate:snap=>{if(live!==state)return;state.depth=snap.depth;state.lines=snap.lines;scheduleLiveRender();},
+  onUpdate:snap=>{if(live!==state)return;state.depth=snap.depth;state.lines=snap.lines;liveCache.set(fen,{side:state.side,depth:snap.depth,lines:snap.lines});if(liveCache.size>40)liveCache.delete(liveCache.keys().next().value);scheduleLiveRender();},
   onDone:()=>{if(live===state){state.running=false;scheduleLiveRender();}},
   onError:()=>{if(live===state){state.running=false;state.error=true;scheduleLiveRender();}}});
  renderLivePanel();
@@ -121,7 +132,7 @@ function syncLive(){
 function liveFor(fen){return liveOn&&live&&live.fen===fen&&live.lines.length?live:null;}
 function scheduleLiveRender(){engineSettings?.refreshNote();
  if(liveFrame)return;
- const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const lv=c?liveFor(c.fen()):null;const best=lv?lv.lines.slice(0,LIVE_LINES).map(l=>l.move).join(' '):'';if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}};
+ const run=()=>{liveFrame=0;const c=game?currentDisplayChess():null;const lv=c?liveFor(c.fen()):null;const best=lv?lv.lines.slice(0,LIVE_LINES).map(l=>l.move).join(' '):'';if(best!==liveArrow)renderBoard();else{renderEvalBar();renderLivePanel();}if(explore)renderCoach();};
  liveFrame=typeof requestAnimationFrame==='function'&&!document.hidden?requestAnimationFrame(run):setTimeout(run,60);
 }
 function liveTokens(fen,pv){
@@ -579,8 +590,11 @@ function renderCoach(){
   const topLine=matchingPosEval.lines?.[0]?.san||'';
   info.append(badgePill('best','★'),elem('b',(whiteScore?displayScore(whiteScore):'—')+(topLine?' · '+topLine:'')));
  }else if(explore){
-  const last=explore.frames.at(-1)?.last;
-  info.append(badgePill('great','★'),elem('b','Пробный'+(last?' · '+last.san:'')));
+  const last=explore.frames.at(-1)?.last,v=trialVerdict();
+  if(v){
+   info.append(badgePill(v.kind,v.symbol),elem('b',v.label+(last?' · '+last.san:'')));
+   if(['inaccuracy','miss','mistake','blunder'].includes(v.kind)&&v.bestSan)info.append(elem('span','· лучше '+v.bestSan,'coach-tag-muted'));
+  }else info.append(elem('span','…','coach-tag-muted'),elem('b','Пробный'+(last?' · '+last.san:'')),elem('span','· оцениваю…','coach-tag-muted'));
  }else if(!moves.length){
   info.append(elem('span','Позиция FEN · '+(curChess?.turn()==='b'?'ход чёрных':'ход белых'),'coach-tag-muted'));
  }else if(!cursor){
