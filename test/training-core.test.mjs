@@ -32,7 +32,9 @@ test('adaptive Elo moves by 100 within 400..3000',()=>{
 });
 test('botStrength maps Elo to engine options',()=>{
  assert.deepEqual(botStrength(1400),{elo:1400,limit:true,uciElo:1400,skill:20,depth:null,movetime:null});
- assert.equal(botStrength(9999).uciElo,3000);assert.equal(normalizeElo(1234),1250);assert.equal(normalizeElo('x'),1200);
+ assert.equal(botStrength(3000).uciElo,3000);
+ assert.deepEqual(botStrength(9999),{elo:3050,limit:false,uciElo:null,skill:20,depth:null,movetime:null});assert.equal(adaptiveElo(3000,'1-0','w'),3000);assert.equal(adaptiveElo(3050,'0-1','w'),2950);
+assert.equal(normalizeElo(1234),1250);assert.equal(normalizeElo('x'),1200);
  const lo=botStrength(400),hi=botStrength(1300),mid=botStrength(1300);
  assert.equal(lo.limit,false);assert.equal(lo.skill,0);assert.equal(lo.depth,1);assert.equal(hi.skill,5);assert.equal(hi.depth,6);assert.equal(mid.limit,false);assert.ok(lo.movetime<=300);
  assert.equal(botStrength(1350).limit,true);assert.equal(eloTitle(1200),'Любитель');

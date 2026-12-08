@@ -737,7 +737,7 @@ function renderReport(){
 }
 const evalChart=createEvalChart({canvas:$('chart'),tip:$('chartTip'),state:()=>({results,moves,cursor,active:!!game}),label,onSeek:i=>{go(i);openReviewBoard(true);}});
 const chart=()=>evalChart.draw();
-$('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.4.0',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
+$('export').onclick=()=>{downloadOrSave('johan-chess-review.json','application/json',JSON.stringify({version:'0.4.1',opening:detectedOpening,pgn,startFen,user:$('user').value,depth:analysisDepth??Number($('depth').value),complete:moves.length?results.length===moves.length:!!positionEval,results,positionEval},null,2));};
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||hasOpenDialog())return;
  const tag=e.target?.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||e.target?.isContentEditable)return;

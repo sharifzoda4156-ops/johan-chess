@@ -27,7 +27,7 @@ function status(b){
 }
 function engineSearch(b,depth,multipv){
   return new Promise((resolve,reject)=>{
-    const js=require.resolve('stockfish/bin/stockfish-18-lite-single.js');
+    const js=require.resolve('stockfish/bin/stockfish-19-lite-single.js');
     const p=spawn(process.execPath,[js],{stdio:['pipe','pipe','pipe']});
     let buf='',settled=false,phase='uci',lines=new Map();
     const timer=setTimeout(()=>finish(Error('Stockfish timeout')),45000);
@@ -86,7 +86,7 @@ export async function execute(r){
   if(r.op==='legal_moves')return {...status(b),legal_moves:b.isGameOver()?[]:b.moves({verbose:true}).map(m=>({uci:uci(m),san:m.san}))};
   const depth=bounded(r.depth,1,18,12),multipv=bounded(r.multipv,1,3,1);
   if(b.isGameOver())return {...status(b),best_move:null,variations:[]};
-  return {...status(b),engine:'Stockfish 18 Lite Single',...(await engineSearch(b,depth,multipv))};
+  return {...status(b),engine:'Stockfish 19 Lite Single',...(await engineSearch(b,depth,multipv))};
 }
 async function main(){
   try{

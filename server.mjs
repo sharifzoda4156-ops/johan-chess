@@ -42,7 +42,7 @@ const server=http.createServer(async(req,res)=>{
    catch(e){return respond(res,502,{error:'Импорт не удался: '+e.message+'. Можно вставить PGN вручную.'});}
   }
   // Полная сеть Stockfish (~113 МБ) не лежит в public/ (иначе раздует Android-сборку): отдаём прямо из node_modules.
-  const strong=/^\/engine-strong\/(stockfish-18(?:-single)?\.(?:js|wasm))$/.exec(u.pathname);
+  const strong=/^\/engine-strong\/(stockfish-19(?:-single)?\.(?:js|wasm))$/.exec(u.pathname);
   const base=strong?strongDir:root,rel=strong?strong[1]:(u.pathname==='/'?'/index.html':u.pathname);
   const path=resolve(base,'.'+(strong?'/':'')+decodeURIComponent(rel));
   if(!path.startsWith(base.endsWith(sep)?base:base+sep)){res.writeHead(403);return res.end();}

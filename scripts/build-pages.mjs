@@ -82,14 +82,14 @@ export async function buildPages({root=new URL('../',import.meta.url),out=new UR
  await mkdir(outDir,{recursive:true});
  await cp(publicDir,outDir,{recursive:true});
  try{
-  const asmSrc=fileURLToPath(new URL('node_modules/stockfish/bin/stockfish-18-asm.js',root));
+  const asmSrc=fileURLToPath(new URL('node_modules/stockfish/bin/stockfish-19-asm.js',root));
   await access(asmSrc);
-  await cp(asmSrc,join(outDir,'engine','stockfish-18-asm.js'));
+  await cp(asmSrc,join(outDir,'engine','stockfish-19-asm.js'));
  }catch{}
 
  // Сильный движок для ПК (полная сеть, одно- и многопоточная сборки): только в веб-версии, в Android не попадает.
  await mkdir(join(outDir,'engine-strong'),{recursive:true});
- for(const f of ['stockfish-18-single.js','stockfish-18-single.wasm','stockfish-18.js','stockfish-18.wasm']){
+ for(const f of ['stockfish-19-single.js','stockfish-19-single.wasm','stockfish-19.js','stockfish-19.wasm']){
   try{await cp(fileURLToPath(new URL('node_modules/stockfish/bin/'+f,root)),join(outDir,'engine-strong',f));}catch{}
  }
 
